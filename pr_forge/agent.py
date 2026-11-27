@@ -18,7 +18,7 @@ from .context_optimizer import (
     read_targeted_files,
 )
 from .figma import resolve_figma_context
-from .git_ops import GitRepo, post_pr_comment
+from .git_ops import GitRepo, format_pr_bot_comment, post_pr_comment
 from .llm import UnifiedLLM
 from .pr_parser import PRContext, parse_pr_markdown
 from .runner import BuildTestRunner
@@ -69,7 +69,7 @@ class PRForgeAgent:
         runner: Optional[BuildTestRunner] = None,
     ):
         self.config = config or ForgeConfig()
-        if llm is None:
+        if llm is None and not self.config.verify_only:
             self.config.validate()
         self.repo_dir = self.config.target_repo_dir.resolve()
         self.git = GitRepo(self.repo_dir)
@@ -170,8 +170,8 @@ class PRForgeAgent:
             for r in pr_ctx.requirements
         )
         files_md = ", ".join(f"`{f}`" for f in sorted(ledger.touched_files)) or "None"
-        return (
-            f"## PR Forge Summary — {status_badge}\n\n"
+        return format_pr_bot_comment(
+            f"#### Status: {status_badge}\n\n"
             f"- **Iterations**: {ledger.iteration}/{self.config.max_iterations}\n"
             f"- **Requirements**: {done_n}/{total_n} complete\n"
             f"- **Verification (`{build_cmd}`)**: {'PASS' if build_passed else 'FAIL'}\n"
@@ -180,7 +180,7 @@ class PRForgeAgent:
             f"- **Tokens Used**: {self.llm.usage.total_tokens} "
             f"(prompt={self.llm.usage.prompt_tokens}, completion={self.llm.usage.completion_tokens}, "
             f"~{skills_saved} skill tokens saved via progressive loading)\n\n"
-            f"### PRD Checklist\n{req_md}\n"
+            f"#### PRD Checklist\n{req_md}"
         )
 
     def run(
@@ -212,95 +212,102 @@ class PRForgeAgent:
             self.git.create_and_checkout_branch(branch_name)
             log(f"Checked out branch `{branch_name}`.")
 
-        system_prompt = (
-            "You are PR Forge, an autonomous senior software & iOS/Xcode 27 architect.\n"
-            "Follow all active skills strictly. Write minimal, zero-bloat Swift/code: "
-            "prefer standard library higher-order functions and high-level native Apple APIs over verbose boilerplate.\n"
-            "Keep outputs minimal and token-efficient.\n\n"
-            f"{loaded_skills.combined_prompt}"
-        )
-
-        candidate_paths = self._select_target_files(pr_context, symbol_map, system_prompt)
-        log(f"Targeted {len(candidate_paths)} files from symbol map.")
-
         build_cmd = self.runner.detect_command()
         ledger = IterationLedger()
         build_passed = False
 
-        while ledger.iteration < self.config.max_iterations:
-            ledger.iteration += 1
-            log(f"Iteration {ledger.iteration}/{self.config.max_iterations}: implementing & verifying...")
-
-            files_to_read = list(dict.fromkeys(candidate_paths + sorted(ledger.touched_files)))
-            file_contents = read_targeted_files(self.repo_dir, files_to_read)
-
-            impl_prompt = (
-                "Implement or refine the solution for this PR. Only output files you create or modify.\n"
-                "Return ONLY valid JSON matching:\n"
-                "{\n"
-                '  "summary": "short 1-line summary",\n'
-                '  "files": {"relative/path.ext": "complete file content"}\n'
-                "}\n\n"
-                f"PR Title: {pr_context.title}\n"
-                f"Template / Architecture:\n{pr_context.template or '(none)'}\n\n"
-                f"PRD:\n{pr_context.prd}\n\n"
-                f"Figma Spec:\n{figma_summary or '(none)'}\n\n"
-                f"Rolling State:\n{ledger.render(pr_context.requirements)}\n\n"
-                f"Repository Symbol Map:\n{symbol_map}\n\n"
-                f"Targeted File Contents:\n{json.dumps(file_contents, indent=2)}"
-            )
-            raw_impl = self.llm.generate(impl_prompt, system_instruction=system_prompt)
-            parsed_impl = _extract_json_object(raw_impl)
-            file_updates = parsed_impl.get("files") or {}
-            if isinstance(file_updates, dict) and file_updates:
-                written = self._safe_write_files(file_updates)
-                ledger.touched_files.update(written)
-                log(f"Updated {len(written)} file(s): {', '.join(written)}")
-            else:
-                log("No file edits parsed in this step; running verification & audit.")
-
-            # Refresh repo files/symbol map if new files were added
-            repo_files = collect_repo_files(self.repo_dir)
-            symbol_map = build_symbol_map(self.repo_dir, repo_files)
-
+        if self.config.verify_only:
+            log(f"Verify-only mode: running `{build_cmd}` and auditing PR metadata...")
             test_res = self.runner.run(build_cmd)
             build_passed = test_res.passed
             ledger.last_build_status = "PASS" if build_passed else f"FAIL (exit {test_res.exit_code})"
-            ledger.last_error_tail = "" if build_passed else test_res.output_summary
-            log(f"Build/Test `{build_cmd}` -> {ledger.last_build_status}")
-
-            diff_text = self.git.get_diff() if self.git.is_git_repo() else "\n".join(sorted(ledger.touched_files))
-            if not diff_text and ledger.touched_files:
-                snap = read_targeted_files(self.repo_dir, sorted(ledger.touched_files), max_chars_per_file=2000)
-                diff_text = json.dumps(snap)
-
-            audit = self._audit_iteration(
-                pr_ctx=pr_context,
-                diff_text=diff_text,
-                build_passed=build_passed,
-                build_output=test_res.output_summary,
-                system_prompt=system_prompt,
+            ledger.touched_files.update(pr_context.changed_files_hint)
+            success = build_passed
+        else:
+            system_prompt = (
+                "You are PR Forge, an autonomous senior software & iOS/Xcode 27 architect.\n"
+                "Follow all active skills strictly. Write minimal, zero-bloat Swift/code: "
+                "prefer standard library higher-order functions and high-level native Apple APIs over verbose boilerplate.\n"
+                "Keep outputs minimal and token-efficient.\n\n"
+                f"{loaded_skills.combined_prompt}"
             )
 
-            req_status = audit.get("requirements") or {}
-            if isinstance(req_status, dict):
-                for req in pr_context.requirements:
-                    if req.id in req_status:
-                        req.done = bool(req_status[req.id])
+            candidate_paths = self._select_target_files(pr_context, symbol_map, system_prompt)
+            log(f"Targeted {len(candidate_paths)} files from symbol map.")
 
-            audit_complete = bool(audit.get("complete", False))
-            ledger.last_audit_notes = str(audit.get("gaps") or "")
+            while ledger.iteration < self.config.max_iterations:
+                ledger.iteration += 1
+                log(f"Iteration {ledger.iteration}/{self.config.max_iterations}: implementing & verifying...")
 
-            done_n, total_n = pr_context.completion_ratio()
-            log(f"Self-audit: {done_n}/{total_n} requirements complete; audit_complete={audit_complete}")
+                files_to_read = list(dict.fromkeys(candidate_paths + sorted(ledger.touched_files)))
+                file_contents = read_targeted_files(self.repo_dir, files_to_read)
 
-            if build_passed and (pr_context.all_requirements_complete() or (audit_complete and total_n == 0)):
-                # Ensure single-requirement fallback marks done if audit_complete is True
-                for req in pr_context.requirements:
-                    req.done = True
-                break
+                impl_prompt = (
+                    "Implement or refine the solution for this PR. Only output files you create or modify.\n"
+                    "Return ONLY valid JSON matching:\n"
+                    "{\n"
+                    '  "summary": "short 1-line summary",\n'
+                    '  "files": {"relative/path.ext": "complete file content"}\n'
+                    "}\n\n"
+                    f"PR Title: {pr_context.title}\n"
+                    f"Template / Architecture:\n{pr_context.template or '(none)'}\n\n"
+                    f"PRD:\n{pr_context.prd}\n\n"
+                    f"Figma Spec:\n{figma_summary or '(none)'}\n\n"
+                    f"Rolling State:\n{ledger.render(pr_context.requirements)}\n\n"
+                    f"Repository Symbol Map:\n{symbol_map}\n\n"
+                    f"Targeted File Contents:\n{json.dumps(file_contents, indent=2)}"
+                )
+                raw_impl = self.llm.generate(impl_prompt, system_instruction=system_prompt)
+                parsed_impl = _extract_json_object(raw_impl)
+                file_updates = parsed_impl.get("files") or {}
+                if isinstance(file_updates, dict) and file_updates:
+                    written = self._safe_write_files(file_updates)
+                    ledger.touched_files.update(written)
+                    log(f"Updated {len(written)} file(s): {', '.join(written)}")
+                else:
+                    log("No file edits parsed in this step; running verification & audit.")
 
-        success = build_passed and pr_context.all_requirements_complete()
+                # Refresh repo files/symbol map if new files were added
+                repo_files = collect_repo_files(self.repo_dir)
+                symbol_map = build_symbol_map(self.repo_dir, repo_files)
+
+                test_res = self.runner.run(build_cmd)
+                build_passed = test_res.passed
+                ledger.last_build_status = "PASS" if build_passed else f"FAIL (exit {test_res.exit_code})"
+                ledger.last_error_tail = "" if build_passed else test_res.output_summary
+                log(f"Build/Test `{build_cmd}` -> {ledger.last_build_status}")
+
+                diff_text = self.git.get_diff() if self.git.is_git_repo() else "\n".join(sorted(ledger.touched_files))
+                if not diff_text and ledger.touched_files:
+                    snap = read_targeted_files(self.repo_dir, sorted(ledger.touched_files), max_chars_per_file=2000)
+                    diff_text = json.dumps(snap)
+
+                audit = self._audit_iteration(
+                    pr_ctx=pr_context,
+                    diff_text=diff_text,
+                    build_passed=build_passed,
+                    build_output=test_res.output_summary,
+                    system_prompt=system_prompt,
+                )
+
+                req_status = audit.get("requirements") or {}
+                if isinstance(req_status, dict):
+                    for req in pr_context.requirements:
+                        if req.id in req_status:
+                            req.done = bool(req_status[req.id])
+
+                audit_complete = bool(audit.get("complete", False))
+                ledger.last_audit_notes = str(audit.get("gaps") or "")
+
+                done_n, total_n = pr_context.completion_ratio()
+                log(f"Self-audit: {done_n}/{total_n} requirements complete; audit_complete={audit_complete}")
+
+                if build_passed and (pr_context.all_requirements_complete() or (audit_complete and total_n == 0)):
+                    for req in pr_context.requirements:
+                        req.done = True
+                    break
+
+            success = build_passed and pr_context.all_requirements_complete()
         report = self._build_report(
             pr_ctx=pr_context,
             ledger=ledger,

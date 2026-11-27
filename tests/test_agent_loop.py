@@ -93,5 +93,19 @@ def test_agent_reiterates_until_tests_and_all_prd_requirements_pass(tmp_path: Pa
     assert result.token_usage["calls"] == 5
     assert result.skill_tokens_saved > 0
     assert "Complete & Verified" in result.report_markdown
+    assert "<!-- pr-forge-bot -->" in result.report_markdown
+    assert "PR Forge Bot" in result.report_markdown
     assert summary_file.is_file()
     assert "Complete & Verified" in summary_file.read_text(encoding="utf-8")
+
+
+def test_verify_only_mode_runs_tests_without_llm_key(tmp_path: Path):
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n", encoding="utf-8")
+    pr_ctx = parse_pr_markdown("## PRD\n- [x] Verify math\n\n## Additional Skills\n- ios-xcode27", title="Verify PR")
+    cfg = ForgeConfig(target_repo_dir=tmp_path, test_command="pytest -q", verify_only=True)
+    result = PRForgeAgent(config=cfg).run(pr_ctx)
+    assert result.success is True
+    assert result.build_passed is True
+    assert result.token_usage["calls"] == 0
+    assert "PR Forge Bot" in result.report_markdown

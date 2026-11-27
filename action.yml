@@ -2,13 +2,14 @@ name: 'PR Forge — PR-to-Code Autonomous Agent'
 description: 'Token-efficient PR-to-code agent with Xcode 27 iOS skills, Figma specs, and verify-reiterate loop.'
 author: 'Shubhransh Gupta'
 branding:
-  icon: 'zap'
+  icon: 'cpu'
   color: 'blue'
 
 inputs:
   api-key:
-    description: 'LLM API key (Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter)'
-    required: true
+    description: 'LLM API key (Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter). Optional when verify-only is true.'
+    required: false
+    default: ''
   provider:
     description: 'LLM provider: gemini, anthropic, openai, deepseek, openrouter, ollama'
     required: false
@@ -22,7 +23,7 @@ inputs:
     required: false
     default: ''
   github-token:
-    description: 'GitHub token (defaults to github.token) for PR fetching and summary comments'
+    description: 'GitHub token (defaults to github.token) so PR Forge Bot posts as github-actions[bot]'
     required: false
     default: '${{ github.token }}'
   pr-number:
@@ -38,13 +39,22 @@ inputs:
     required: false
     default: '6'
   auto-commit:
-    description: 'Automatically commit verified changes to the PR branch'
+    description: 'Automatically commit and push verified changes to the PR branch'
     required: false
     default: 'true'
   post-comment:
-    description: 'Post a structured completion & token-usage report on the PR'
+    description: 'Post a branded PR Forge Bot report comment on the PR'
     required: false
     default: 'true'
+  verify-only:
+    description: 'Run PR parsing, Xcode 27 skill detection, tests, and PR Forge Bot reporting without LLM edits'
+    required: false
+    default: 'false'
+
+outputs:
+  bot-comment-posted:
+    description: 'Whether PR Forge Bot posted or updated a PR comment'
+    value: '${{ inputs.post-comment }}'
 
 runs:
   using: 'composite'
@@ -60,13 +70,22 @@ runs:
         python -m pip install --upgrade pip
         pip install "${{ github.action_path }}"
 
-    - name: Configure Git Identity
+    - name: Configure PR Forge Bot Identity & Branch
       shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
       run: |
         git config user.name "PR Forge Bot"
-        git config user.email "bot@pr-forge.dev"
+        git config user.email "pr-forge-bot@users.noreply.github.com"
+        PR_NUM="${{ inputs.pr-number }}"
+        if [ -z "$PR_NUM" ]; then
+          PR_NUM="${{ github.event.pull_request.number || github.event.issue.number }}"
+        fi
+        if [ -n "$PR_NUM" ]; then
+          gh pr checkout "$PR_NUM" --repo "${{ github.repository }}" || true
+        fi
 
-    - name: Run PR Forge Loop
+    - name: Run PR Forge Bot Loop
       shell: bash
       env:
         GEMINI_API_KEY: ${{ inputs.api-key }}
@@ -88,10 +107,16 @@ runs:
         if [ -n "${{ inputs.test-command }}" ]; then
           ARGS+=(--test-cmd "${{ inputs.test-command }}")
         fi
-        if [ "${{ inputs.auto-commit }}" = "true" ]; then
+        if [ "${{ inputs.verify-only }}" = "true" ] || [ -z "${{ inputs.api-key }}" ]; then
+          ARGS+=(--verify-only)
+        fi
+        if [ "${{ inputs.auto-commit }}" = "true" ] && [ "${{ inputs.verify-only }}" != "true" ] && [ -n "${{ inputs.api-key }}" ]; then
           ARGS+=(--auto-commit)
         fi
         if [ "${{ inputs.post-comment }}" = "true" ]; then
           ARGS+=(--post-comment)
         fi
         pr-forge "${ARGS[@]}"
+        if [ "${{ inputs.auto-commit }}" = "true" ] && [ -n "${{ inputs.api-key }}" ] && [ "${{ inputs.verify-only }}" != "true" ]; then
+          git push origin HEAD || true
+        fi

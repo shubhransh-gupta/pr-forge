@@ -1,5 +1,5 @@
 """
-Git and GitHub PR comment/commit operations for PR Forge.
+Git and GitHub PR bot comment/commit operations for PR Forge.
 """
 
 import os
@@ -7,6 +7,10 @@ from pathlib import Path
 import subprocess
 from typing import Optional, Tuple
 import requests
+
+
+BOT_COMMENT_MARKER = "<!-- pr-forge-bot -->"
+BOT_ICON_URL = "https://raw.githubusercontent.com/shubhransh-gupta/pr-forge/main/assets/pr-forge-icon.svg"
 
 
 class GitRepo:
@@ -54,28 +58,65 @@ class GitRepo:
         return code == 0
 
 
+def format_pr_bot_comment(body_markdown: str) -> str:
+    """Wrap any PR Forge report in a branded PR Forge Bot header and footer."""
+    stripped = body_markdown.strip()
+    if BOT_COMMENT_MARKER in stripped:
+        return stripped
+    return (
+        f"{BOT_COMMENT_MARKER}\n"
+        f'<p><img src="{BOT_ICON_URL}" width="36" height="36" align="left" alt="PR Forge Bot" /></p>\n\n'
+        f"### 🤖 PR Forge Bot\n"
+        f"<sub>Autonomous PR-to-Code Agent • Xcode 27 & Zero-Bloat Swift</sub>\n\n"
+        f"---\n\n"
+        f"{stripped}\n\n"
+        f"---\n"
+        f"<sub>⚡ Automated response from **PR Forge Bot** • "
+        f"[Install PR Forge](https://github.com/shubhransh-gupta/pr-forge) from GitHub Marketplace</sub>\n"
+    )
+
+
 def post_pr_comment(
     repo_slug: str,
     pr_number: int,
     body: str,
     github_token: Optional[str] = None,
 ) -> bool:
-    """Post a structured completion/audit summary comment onto a GitHub PR."""
+    """Create or update the PR Forge Bot comment on a GitHub Pull Request."""
+    formatted = format_pr_bot_comment(body)
     token = github_token or os.getenv("GITHUB_TOKEN")
     if token:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+        }
+        list_url = f"https://api.github.com/repos/{repo_slug}/issues/{pr_number}/comments"
+        try:
+            existing = requests.get(list_url, headers=headers, timeout=20)
+            if existing.ok:
+                for comment in existing.json():
+                    if BOT_COMMENT_MARKER in (comment.get("body") or ""):
+                        cid = comment["id"]
+                        patch_resp = requests.patch(
+                            f"https://api.github.com/repos/{repo_slug}/issues/comments/{cid}",
+                            headers=headers,
+                            json={"body": formatted},
+                            timeout=20,
+                        )
+                        return patch_resp.ok
+        except Exception:
+            pass
+
         resp = requests.post(
-            f"https://api.github.com/repos/{repo_slug}/issues/{pr_number}/comments",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/vnd.github+json",
-            },
-            json={"body": body},
+            list_url,
+            headers=headers,
+            json={"body": formatted},
             timeout=20,
         )
         return resp.ok
 
     res = subprocess.run(
-        ["gh", "pr", "comment", str(pr_number), "--repo", repo_slug, "--body", body],
+        ["gh", "pr", "comment", str(pr_number), "--repo", repo_slug, "--body", formatted],
         capture_output=True,
         text=True,
         timeout=20,

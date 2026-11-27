@@ -1,4 +1,8 @@
-# ⚡ PR Forge (`pr-forge-ai`)
+<p align="center">
+  <img src="assets/pr-forge-icon.svg" alt="PR Forge Bot Icon" width="96" height="96" />
+</p>
+
+<h1 align="center">PR Forge (<code>pr-forge-ai</code>)</h1>
 
 [![GitHub Release](https://img.shields.io/github/v/release/shubhransh-gupta/pr-forge?style=for-the-badge&color=38bdf8)](https://github.com/shubhransh-gupta/pr-forge/releases)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-PR%20Forge%20%40v1-818cf8?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/shubhransh-gupta/pr-forge)

@@ -54,6 +54,7 @@ class ForgeConfig:
     post_pr_comment: bool = False
     token_budget: int = 24000
     enforce_concise_swift: bool = True
+    verify_only: bool = False
 
     def __post_init__(self) -> None:
         if not self.figma_token:
@@ -62,7 +63,9 @@ class ForgeConfig:
             self.github_token = os.getenv("GITHUB_TOKEN")
 
     def validate(self) -> None:
-        """Ensure at least one LLM credential or custom base_url is configured."""
+        """Ensure at least one LLM credential or custom base_url is configured unless verify_only."""
+        if self.verify_only:
+            return
         available = [
             self.api_key,
             os.getenv("GEMINI_API_KEY"),

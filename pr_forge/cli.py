@@ -89,6 +89,7 @@ def _build_config(args: argparse.Namespace, repo_path: Path) -> ForgeConfig:
         auto_commit=args.auto_commit,
         post_pr_comment=args.post_comment,
         enforce_concise_swift=not args.no_concise_swift,
+        verify_only=args.verify_only,
     )
 
 
@@ -136,6 +137,7 @@ def _add_common_agent_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--auto-commit", action="store_true", help="Commit verified changes automatically")
     parser.add_argument("--post-comment", action="store_true", help="Post summary comment back to GitHub PR")
     parser.add_argument("--no-concise-swift", action="store_true", help="Disable automatic Zero-Bloat Swift rule injection")
+    parser.add_argument("--verify-only", action="store_true", help="Parse PR, load skills, run build/tests, and post PR Forge Bot report without calling an LLM")
 
 
 def main() -> None:
