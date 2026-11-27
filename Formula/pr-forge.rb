@@ -4,7 +4,7 @@ class PrForge < Formula
   desc "Token-efficient PR-to-Production agent with Xcode 27 iOS & Ponytail Swift skills"
   homepage "https://github.com/shubhransh-gupta/pr-forge"
   url "https://github.com/shubhransh-gupta/pr-forge/archive/refs/tags/v0.2.0.tar.gz"
-  sha256 "REPLACE_WITH_V020_SHA256"
+  sha256 "e7b1ed57b1084f936b4a0c15a7c54c91edbbb0bf650135be22fee0c225c555f8"
   license "MIT"
 
   depends_on "python@3.14"
