@@ -64,8 +64,8 @@ class UnifiedLLM:
 
         # Auto-detect from explicit api_key prefix before falling back to env vars
         key = self.api_key or ""
-        if key.startswith("AIza"):
-            return "gemini", model or "gemini-2.5-flash"
+        if key.startswith(("AIza", "AQ.")):
+            return "gemini", model or "gemini-3-flash-preview"
         if key.startswith("sk-ant-"):
             return "anthropic", model or "claude-sonnet-4-20250514"
         if key.startswith("sk-or-"):
@@ -74,7 +74,7 @@ class UnifiedLLM:
             return "openai", model or "gpt-4o"
 
         env_defaults = [
-            ("GEMINI_API_KEY", "gemini", "gemini-2.5-flash"),
+            ("GEMINI_API_KEY", "gemini", "gemini-3-flash-preview"),
             ("ANTHROPIC_API_KEY", "anthropic", "claude-sonnet-4-20250514"),
             ("OPENAI_API_KEY", "openai", "gpt-4o"),
             ("OPENROUTER_API_KEY", "openrouter", "anthropic/claude-sonnet-4"),
@@ -84,11 +84,11 @@ class UnifiedLLM:
             if os.getenv(env_key):
                 return prov, model or default_m
 
-        return "gemini", model or "gemini-2.5-flash"
+        return "gemini", model or "gemini-3-flash-preview"
 
     def _default_model_for_provider(self, provider: str) -> str:
         defaults: Dict[str, str] = {
-            "gemini": "gemini-2.5-flash",
+            "gemini": "gemini-3-flash-preview",
             "openai": "gpt-4o",
             "anthropic": "claude-sonnet-4-20250514",
             "openrouter": "anthropic/claude-sonnet-4",
@@ -96,7 +96,7 @@ class UnifiedLLM:
             "nvidia": "nvidia/nemotron-4-340b-instruct",
             "ollama": "qwen2.5-coder:14b",
         }
-        return defaults.get(provider, "gemini-2.5-flash")
+        return defaults.get(provider, "gemini-3-flash-preview")
 
     def _resolve_api_key(self) -> None:
         if self.api_key:
@@ -127,8 +127,9 @@ class UnifiedLLM:
     def _call_gemini(self, prompt: str, system_instruction: Optional[str]) -> str:
         models_to_try = list(dict.fromkeys([
             self.model,
-            "gemini-2.5-flash",
-            "gemini-2.5-pro",
+            "gemini-3-flash-preview",
+            "gemini-3.1-flash-lite",
+            "gemini-3.1-pro-preview",
         ]))
         last_error: Optional[object] = None
         for model_name in models_to_try:
@@ -145,12 +146,16 @@ class UnifiedLLM:
                     resp = requests.post(url, json=payload, timeout=self.timeout)
                     if resp.status_code == 200:
                         data = resp.json()
-                        text = (
+                        parts = (
                             data.get("candidates", [{}])[0]
                             .get("content", {})
-                            .get("parts", [{}])[0]
-                            .get("text", "")
+                            .get("parts", [])
                         )
+                        text = "\n".join(
+                            p.get("text", "")
+                            for p in parts
+                            if not p.get("thought") and p.get("text")
+                        ) or (parts[0].get("text", "") if parts else "")
                         meta = data.get("usageMetadata", {})
                         if meta:
                             self.usage.add(

@@ -113,6 +113,7 @@ def test_verify_only_mode_runs_tests_without_llm_key(tmp_path: Path):
 
 def test_llm_auto_detects_provider_from_api_key_prefix():
     assert UnifiedLLM(api_key="AIzaDummy123").provider == "gemini"
+    assert UnifiedLLM(api_key="AQ.Dummy123").provider == "gemini"
     assert UnifiedLLM(api_key="sk-ant-dummy123").provider == "anthropic"
     assert UnifiedLLM(api_key="sk-or-dummy123").provider == "openrouter"
     assert UnifiedLLM(api_key="sk-dummy123").provider == "openai"
