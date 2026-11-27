@@ -73,6 +73,9 @@ class BuildTestRunner:
         py_bin_dir = str(Path(sys.executable).parent)
         if py_bin_dir not in env.get("PATH", ""):
             env["PATH"] = f"{py_bin_dir}:{env.get('PATH', '')}"
+        xcode_dev = Path("/Applications/Xcode.app/Contents/Developer")
+        if "DEVELOPER_DIR" not in env and xcode_dev.is_dir():
+            env["DEVELOPER_DIR"] = str(xcode_dev)
 
         try:
             res = subprocess.run(
