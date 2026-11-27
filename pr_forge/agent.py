@@ -207,8 +207,11 @@ class PRForgeAgent:
 
         branch_name: Optional[str] = None
         if self.git.is_git_repo() and self.config.create_branch:
-            slug = re.sub(r"[^a-zA-Z0-9_-]", "-", (pr_context.title or "feature").lower())[:28].strip("-") or "feature"
-            branch_name = f"{self.config.branch_prefix}-{pr_context.pr_number or slug}"
+            if pr_context.issue_number:
+                branch_name = f"forge/issue-{pr_context.issue_number}"
+            else:
+                slug = re.sub(r"[^a-zA-Z0-9_-]", "-", (pr_context.title or "feature").lower())[:28].strip("-") or "feature"
+                branch_name = f"{self.config.branch_prefix}-{pr_context.pr_number or slug}"
             self.git.create_and_checkout_branch(branch_name)
             log(f"Checked out branch `{branch_name}`.")
 
@@ -267,9 +270,10 @@ class PRForgeAgent:
                 else:
                     log("No file edits parsed in this step; running verification & audit.")
 
-                # Refresh repo files/symbol map if new files were added
+                # Refresh repo files/symbol map and re-detect test command (supports building from empty repo!)
                 repo_files = collect_repo_files(self.repo_dir)
                 symbol_map = build_symbol_map(self.repo_dir, repo_files)
+                build_cmd = self.runner.detect_command()
 
                 test_res = self.runner.run(build_cmd)
                 build_passed = test_res.passed
@@ -320,8 +324,9 @@ class PRForgeAgent:
         if success and self.config.auto_commit and self.git.is_git_repo():
             self.git.stage_all_and_commit(f"feat(pr-forge): implement {pr_context.title or 'PR specification'}")
 
-        if self.config.post_pr_comment and pr_context.repo_slug and pr_context.pr_number:
-            post_pr_comment(pr_context.repo_slug, pr_context.pr_number, report, self.config.github_token)
+        target_comment_num = pr_context.pr_number or pr_context.issue_number
+        if self.config.post_pr_comment and pr_context.repo_slug and target_comment_num:
+            post_pr_comment(pr_context.repo_slug, target_comment_num, report, self.config.github_token)
 
         step_summary = os.getenv("GITHUB_STEP_SUMMARY")
         if step_summary:

@@ -65,10 +65,17 @@ class BuildTestRunner:
         if (self.repo_dir / "go.mod").is_file():
             return "go test ./..."
 
-        return "pytest"
+        return ""
 
     def run(self, command: Optional[str] = None) -> BuildTestResult:
-        cmd_str = command or self.detect_command()
+        cmd_str = command if command is not None else self.detect_command()
+        if not cmd_str:
+            return BuildTestResult(
+                command="none",
+                passed=True,
+                exit_code=0,
+                output_summary="No build/test runner detected yet.",
+            )
         env = os.environ.copy()
         py_bin_dir = str(Path(sys.executable).parent)
         if py_bin_dir not in env.get("PATH", ""):

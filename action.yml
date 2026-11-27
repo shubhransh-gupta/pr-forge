@@ -7,13 +7,13 @@ branding:
 
 inputs:
   api-key:
-    description: 'LLM API key (Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter). Optional when verify-only is true.'
+    description: 'External LLM API key (Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter). Optional when verify-only is true.'
     required: false
     default: ''
   provider:
-    description: 'LLM provider: gemini, anthropic, openai, deepseek, openrouter, ollama'
+    description: 'Optional LLM provider override (auto-detected from api-key if omitted)'
     required: false
-    default: 'gemini'
+    default: ''
   model:
     description: 'Optional model override'
     required: false
@@ -23,11 +23,11 @@ inputs:
     required: false
     default: ''
   github-token:
-    description: 'GitHub token (defaults to github.token) so PR Forge Bot posts as github-actions[bot]'
+    description: 'GitHub token (defaults to github.token) for bot commits, PR creation, and comments'
     required: false
     default: '${{ github.token }}'
   pr-number:
-    description: 'Pull Request number override (auto-detected from pull_request or issue_comment events)'
+    description: 'Pull Request or Issue number override (auto-detected from event payload)'
     required: false
     default: ''
   test-command:
@@ -39,11 +39,11 @@ inputs:
     required: false
     default: '6'
   auto-commit:
-    description: 'Automatically commit and push verified changes to the PR branch'
+    description: 'Commit and push all implemented code directly from GitHub Actions'
     required: false
     default: 'true'
   post-comment:
-    description: 'Post a branded PR Forge Bot report comment on the PR'
+    description: 'Post a branded PR Forge Bot report comment'
     required: false
     default: 'true'
   verify-only:
@@ -53,7 +53,7 @@ inputs:
 
 outputs:
   bot-comment-posted:
-    description: 'Whether PR Forge Bot posted or updated a PR comment'
+    description: 'Whether PR Forge Bot posted or updated a PR/Issue comment'
     value: '${{ inputs.post-comment }}'
 
 runs:
@@ -70,53 +70,87 @@ runs:
         python -m pip install --upgrade pip
         pip install "${{ github.action_path }}"
 
-    - name: Configure PR Forge Bot Identity & Branch
+    - name: Configure PR Forge Bot Identity & Checkout Target Branch
+      id: ctx
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
       run: |
         git config user.name "PR Forge Bot"
         git config user.email "pr-forge-bot@users.noreply.github.com"
-        PR_NUM="${{ inputs.pr-number }}"
-        if [ -z "$PR_NUM" ]; then
-          PR_NUM="${{ github.event.pull_request.number || github.event.issue.number }}"
+
+        IS_ISSUE="false"
+        ITEM_NUM="${{ inputs.pr-number }}"
+        if [ "${{ github.event_name }}" = "issues" ]; then
+          IS_ISSUE="true"
+          ITEM_NUM="${ITEM_NUM:-${{ github.event.issue.number }}}"
+        elif [ "${{ github.event_name }}" = "issue_comment" ]; then
+          ITEM_NUM="${ITEM_NUM:-${{ github.event.issue.number }}}"
+          if [ -z "${{ github.event.issue.pull_request }}" ]; then
+            IS_ISSUE="true"
+          fi
+        else
+          ITEM_NUM="${ITEM_NUM:-${{ github.event.pull_request.number }}}"
         fi
-        if [ -n "$PR_NUM" ]; then
-          gh pr checkout "$PR_NUM" --repo "${{ github.repository }}" || true
+
+        echo "is_issue=$IS_ISSUE" >> "$GITHUB_OUTPUT"
+        echo "item_num=$ITEM_NUM" >> "$GITHUB_OUTPUT"
+
+        if [ "$IS_ISSUE" = "false" ] && [ -n "$ITEM_NUM" ]; then
+          HEAD_REF=$(gh pr view "$ITEM_NUM" --repo "${{ github.repository }}" --json headRefName --jq '.headRefName' || true)
+          if [ -n "$HEAD_REF" ]; then
+            git fetch origin "$HEAD_REF"
+            git checkout -B "$HEAD_REF" "origin/$HEAD_REF"
+            echo "head_ref=$HEAD_REF" >> "$GITHUB_OUTPUT"
+          fi
         fi
 
     - name: Run PR Forge Bot Loop
       shell: bash
       env:
-        GEMINI_API_KEY: ${{ inputs.api-key }}
-        ANTHROPIC_API_KEY: ${{ inputs.api-key }}
-        OPENAI_API_KEY: ${{ inputs.api-key }}
-        DEEPSEEK_API_KEY: ${{ inputs.api-key }}
-        OPENROUTER_API_KEY: ${{ inputs.api-key }}
+        LLM_INPUT_KEY: ${{ inputs.api-key }}
         FIGMA_TOKEN: ${{ inputs.figma-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
-        PR_NUM="${{ inputs.pr-number }}"
-        if [ -z "$PR_NUM" ]; then
-          PR_NUM="${{ github.event.pull_request.number || github.event.issue.number }}"
+        ITEM_NUM="${{ steps.ctx.outputs.item_num }}"
+        IS_ISSUE="${{ steps.ctx.outputs.is_issue }}"
+        HEAD_REF="${{ steps.ctx.outputs.head_ref }}"
+        BASE_BRANCH="${{ github.event.repository.default_branch || 'main' }}"
+
+        if [ "$IS_ISSUE" = "true" ]; then
+          ARGS=(issue "$ITEM_NUM" --gh-repo "${{ github.repository }}" --base-branch "$BASE_BRANCH" --open-pr)
+        else
+          ARGS=(pr "$ITEM_NUM" --gh-repo "${{ github.repository }}")
         fi
-        ARGS=(pr "$PR_NUM" --gh-repo "${{ github.repository }}" --provider "${{ inputs.provider }}" --max-iterations "${{ inputs.max-iterations }}")
+
+        ARGS+=(--max-iterations "${{ inputs.max-iterations }}")
+        if [ -n "$LLM_INPUT_KEY" ]; then
+          ARGS+=(--api-key "$LLM_INPUT_KEY")
+        fi
+        if [ -n "${{ inputs.provider }}" ]; then
+          ARGS+=(--provider "${{ inputs.provider }}")
+        fi
         if [ -n "${{ inputs.model }}" ]; then
           ARGS+=(--model "${{ inputs.model }}")
         fi
         if [ -n "${{ inputs.test-command }}" ]; then
           ARGS+=(--test-cmd "${{ inputs.test-command }}")
         fi
-        if [ "${{ inputs.verify-only }}" = "true" ] || [ -z "${{ inputs.api-key }}" ]; then
+        if [ "${{ inputs.verify-only }}" = "true" ] || [ -z "$LLM_INPUT_KEY" ]; then
           ARGS+=(--verify-only)
-        fi
-        if [ "${{ inputs.auto-commit }}" = "true" ] && [ "${{ inputs.verify-only }}" != "true" ] && [ -n "${{ inputs.api-key }}" ]; then
+        elif [ "${{ inputs.auto-commit }}" = "true" ]; then
           ARGS+=(--auto-commit)
         fi
         if [ "${{ inputs.post-comment }}" = "true" ]; then
           ARGS+=(--post-comment)
         fi
+
         pr-forge "${ARGS[@]}"
-        if [ "${{ inputs.auto-commit }}" = "true" ] && [ -n "${{ inputs.api-key }}" ] && [ "${{ inputs.verify-only }}" != "true" ]; then
-          git push origin HEAD || true
+
+        if [ "$IS_ISSUE" = "false" ] && [ "${{ inputs.auto-commit }}" = "true" ] && [ -n "$LLM_INPUT_KEY" ] && [ "${{ inputs.verify-only }}" != "true" ] && [ -n "$HEAD_REF" ]; then
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "feat(pr-forge): implement PR #$ITEM_NUM"
+          fi
+          git push "https://x-access-token:${{ inputs.github-token }}@github.com/${{ github.repository }}.git" "HEAD:$HEAD_REF"
         fi

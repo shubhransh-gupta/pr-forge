@@ -57,6 +57,46 @@ class GitRepo:
         code, _, _ = self._run(["commit", "-m", message])
         return code == 0
 
+    def current_branch(self) -> str:
+        _, out, _ = self._run(["rev-parse", "--abbrev-ref", "HEAD"])
+        return out.strip()
+
+    def push_head(self, remote_url: str, target_branch: str) -> bool:
+        code, _, _ = self._run(["push", remote_url, f"HEAD:{target_branch}"])
+        return code == 0
+
+
+def open_pull_request(
+    repo_slug: str,
+    head_branch: str,
+    base_branch: str,
+    title: str,
+    body: str,
+    github_token: Optional[str] = None,
+) -> Optional[str]:
+    """Open (or reuse existing) Pull Request from a forged branch and return its HTML URL."""
+    token = github_token or os.getenv("GITHUB_TOKEN")
+    if token:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+        }
+        resp = requests.post(
+            f"https://api.github.com/repos/{repo_slug}/pulls",
+            headers=headers,
+            json={"title": title, "head": head_branch, "base": base_branch, "body": body},
+            timeout=20,
+        )
+        if resp.ok:
+            return resp.json().get("html_url")
+    res = subprocess.run(
+        ["gh", "pr", "create", "--repo", repo_slug, "--head", head_branch, "--base", base_branch, "--title", title, "--body", body],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    return res.stdout.strip() if res.returncode == 0 else None
+
 
 def format_pr_bot_comment(body_markdown: str) -> str:
     """Wrap any PR Forge report in a branded PR Forge Bot header and footer."""

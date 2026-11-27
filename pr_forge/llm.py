@@ -62,6 +62,17 @@ class UnifiedLLM:
         if "nemotron" in m or "nvidia" in m:
             return "nvidia", model
 
+        # Auto-detect from explicit api_key prefix before falling back to env vars
+        key = self.api_key or ""
+        if key.startswith("AIza"):
+            return "gemini", model or "gemini-2.5-flash"
+        if key.startswith("sk-ant-"):
+            return "anthropic", model or "claude-sonnet-4-20250514"
+        if key.startswith("sk-or-"):
+            return "openrouter", model or "anthropic/claude-sonnet-4"
+        if key.startswith("sk-"):
+            return "openai", model or "gpt-4o"
+
         env_defaults = [
             ("GEMINI_API_KEY", "gemini", "gemini-2.5-flash"),
             ("ANTHROPIC_API_KEY", "anthropic", "claude-sonnet-4-20250514"),
@@ -124,6 +135,7 @@ class UnifiedLLM:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.api_key}"
             payload: Dict[str, object] = {
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"maxOutputTokens": 16384},
             }
             if system_instruction:
                 payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
@@ -166,7 +178,7 @@ class UnifiedLLM:
         }
         payload: Dict[str, object] = {
             "model": self.model,
-            "max_tokens": 8192,
+            "max_tokens": 16384,
             "messages": [{"role": "user", "content": prompt}],
         }
         if system_instruction:

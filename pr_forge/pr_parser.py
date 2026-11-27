@@ -44,6 +44,7 @@ class PRContext:
     requirements: List[RequirementItem] = field(default_factory=list)
     changed_files_hint: List[str] = field(default_factory=list)
     pr_number: Optional[int] = None
+    issue_number: Optional[int] = None
     repo_slug: Optional[str] = None
 
     def completion_ratio(self) -> Tuple[int, int]:
@@ -182,6 +183,7 @@ def parse_pr_markdown(
     body: str,
     title: str = "",
     pr_number: Optional[int] = None,
+    issue_number: Optional[int] = None,
     repo_slug: Optional[str] = None,
     changed_files: Optional[List[str]] = None,
 ) -> PRContext:
@@ -215,54 +217,75 @@ def parse_pr_markdown(
         requirements=_extract_requirements(sections.get("prd", ""), body),
         changed_files_hint=changed_files or [],
         pr_number=pr_number,
+        issue_number=issue_number,
         repo_slug=repo_slug,
     )
 
 
-def fetch_github_pr(repo_slug: str, pr_number: int, github_token: Optional[str] = None) -> PRContext:
-    """Fetch PR title, body, and changed files via GitHub REST API or `gh` CLI."""
+def _fetch_github_item(
+    repo_slug: str,
+    number: int,
+    is_pr: bool,
+    github_token: Optional[str] = None,
+) -> PRContext:
+    """Fetch PR or Issue title, body, and changed files via GitHub REST API or `gh` CLI."""
     token = github_token or os.getenv("GITHUB_TOKEN")
     if token:
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
         }
-        pr_resp = requests.get(
-            f"https://api.github.com/repos/{repo_slug}/pulls/{pr_number}",
+        kind_path = "pulls" if is_pr else "issues"
+        resp = requests.get(
+            f"https://api.github.com/repos/{repo_slug}/{kind_path}/{number}",
             headers=headers,
             timeout=20,
         )
-        pr_resp.raise_for_status()
-        data = pr_resp.json()
-        files_resp = requests.get(
-            f"https://api.github.com/repos/{repo_slug}/pulls/{pr_number}/files",
-            headers=headers,
-            timeout=20,
-        )
-        changed = [f["filename"] for f in files_resp.json()] if files_resp.ok else []
+        resp.raise_for_status()
+        data = resp.json()
+        changed: List[str] = []
+        if is_pr:
+            files_resp = requests.get(
+                f"https://api.github.com/repos/{repo_slug}/pulls/{number}/files",
+                headers=headers,
+                timeout=20,
+            )
+            changed = [f["filename"] for f in files_resp.json()] if files_resp.ok else []
         return parse_pr_markdown(
             body=data.get("body") or "",
             title=data.get("title") or "",
-            pr_number=pr_number,
+            pr_number=number if is_pr else None,
+            issue_number=None if is_pr else number,
             repo_slug=repo_slug,
             changed_files=changed,
         )
 
-    # Fallback to `gh` CLI if authenticated locally
-    res = subprocess.run(
-        ["gh", "pr", "view", str(pr_number), "--repo", repo_slug, "--json", "title,body,files"],
-        capture_output=True,
-        text=True,
-        timeout=20,
+    cmd = (
+        ["gh", "pr", "view", str(number), "--repo", repo_slug, "--json", "title,body,files"]
+        if is_pr
+        else ["gh", "issue", "view", str(number), "--repo", repo_slug, "--json", "title,body"]
     )
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     if res.returncode != 0:
-        raise RuntimeError(f"Failed to fetch PR #{pr_number} from {repo_slug}: {res.stderr.strip()}")
+        label = "PR" if is_pr else "Issue"
+        raise RuntimeError(f"Failed to fetch {label} #{number} from {repo_slug}: {res.stderr.strip()}")
     payload = json.loads(res.stdout)
-    changed = [f.get("path", "") for f in payload.get("files", []) if f.get("path")]
+    changed = [f.get("path", "") for f in payload.get("files", []) if f.get("path")] if is_pr else []
     return parse_pr_markdown(
         body=payload.get("body") or "",
         title=payload.get("title") or "",
-        pr_number=pr_number,
+        pr_number=number if is_pr else None,
+        issue_number=None if is_pr else number,
         repo_slug=repo_slug,
         changed_files=changed,
     )
+
+
+def fetch_github_pr(repo_slug: str, pr_number: int, github_token: Optional[str] = None) -> PRContext:
+    """Fetch PR title, body, and changed files via GitHub REST API or `gh` CLI."""
+    return _fetch_github_item(repo_slug, pr_number, is_pr=True, github_token=github_token)
+
+
+def fetch_github_issue(repo_slug: str, issue_number: int, github_token: Optional[str] = None) -> PRContext:
+    """Fetch GitHub Issue title and body (Template/PRD/Figma/Skills) for zero-commit Issue-to-PR flows."""
+    return _fetch_github_item(repo_slug, issue_number, is_pr=False, github_token=github_token)

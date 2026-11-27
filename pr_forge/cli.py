@@ -14,7 +14,8 @@ from rich.table import Table
 from . import __version__
 from .agent import PRForgeAgent
 from .config import ForgeConfig
-from .pr_parser import fetch_github_pr, parse_pr_markdown
+from .git_ops import GitRepo, open_pull_request
+from .pr_parser import fetch_github_issue, fetch_github_pr, parse_pr_markdown
 from .skill_loader import XCODE_ADDITIONAL_DOCS_DIR, list_builtin_skills
 
 
@@ -43,31 +44,44 @@ WORKFLOW_TEMPLATE_CONTENT = """name: PR Forge Autonomous Implementation
 on:
   pull_request:
     types: [opened, synchronize, labeled]
+  issues:
+    types: [opened, labeled]
   issue_comment:
     types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull Request or Issue number'
+        required: true
+        type: string
 
 jobs:
   forge:
     if: |
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/forge')) ||
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge'))
+      github.actor != 'github-actions[bot]' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, '/forge')) ||
+        (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge')) ||
+        (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'pr-forge'))
+      )
     runs-on: macos-latest
     permissions:
       contents: write
       pull-requests: write
+      issues: write
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Run PR Forge
+      - name: Run PR Forge Bot (GitHub Marketplace Action)
         uses: shubhransh-gupta/pr-forge@v1
         with:
           api-key: ${{ secrets.GEMINI_API_KEY }}
           figma-token: ${{ secrets.FIGMA_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          provider: gemini
+          pr-number: ${{ inputs.pr_number }}
           max-iterations: '6'
           auto-commit: 'true'
           post-comment: 'true'
@@ -159,6 +173,13 @@ def main() -> None:
     pr_p.add_argument("--gh-repo", required=True, help="GitHub repository slug (owner/repo)")
     _add_common_agent_flags(pr_p)
 
+    issue_p = sub.add_parser("issue", help="Implement a GitHub Issue from scratch, commit on a branch, and open a PR")
+    issue_p.add_argument("issue_number", type=int, help="GitHub Issue number")
+    issue_p.add_argument("--gh-repo", required=True, help="GitHub repository slug (owner/repo)")
+    issue_p.add_argument("--base-branch", default="main", help="Base branch for the new PR (default: main)")
+    issue_p.add_argument("--open-pr", action="store_true", help="Push branch and open a Pull Request automatically")
+    _add_common_agent_flags(issue_p)
+
     sub.add_parser("skills", help="List bundled Xcode 27 iOS, Zero-Bloat Swift, and PR efficiency skills")
     sub.add_parser("doctor", help="Check LLM keys, GitHub CLI, Figma token, and Xcode 27 availability")
 
@@ -191,12 +212,14 @@ def main() -> None:
         console.print(f"[green]Installed[/green] {tpl_path} and {wf_path}")
         return
 
-    if args.command not in ("run", "pr"):
+    if args.command not in ("run", "pr", "issue"):
         parser.print_help()
         return
 
     repo_path = Path(args.repo).resolve()
     config = _build_config(args, repo_path)
+    if args.command == "issue":
+        config.create_branch = True
     try:
         config.validate()
     except ValueError as exc:
@@ -205,6 +228,8 @@ def main() -> None:
 
     if args.command == "pr":
         pr_ctx = fetch_github_pr(args.gh_repo, args.pr_number, config.github_token)
+    elif args.command == "issue":
+        pr_ctx = fetch_github_issue(args.gh_repo, args.issue_number, config.github_token)
     else:
         if args.pr_file:
             body = Path(args.pr_file).read_text(encoding="utf-8")
@@ -218,6 +243,25 @@ def main() -> None:
     agent = PRForgeAgent(config=config)
     with console.status("[bold cyan]PR Forge working...[/bold cyan]", spinner="dots"):
         result = agent.run(pr_ctx, on_step=lambda m: console.print(f"  [dim]•[/dim] {m}"))
+
+    if args.command == "issue" and getattr(args, "open_pr", False) and result.success and result.branch:
+        git = GitRepo(repo_path)
+        remote_url = (
+            f"https://x-access-token:{config.github_token}@github.com/{args.gh_repo}.git"
+            if config.github_token
+            else "origin"
+        )
+        if git.push_head(remote_url, result.branch):
+            pr_url = open_pull_request(
+                repo_slug=args.gh_repo,
+                head_branch=result.branch,
+                base_branch=args.base_branch,
+                title=f"feat: {pr_ctx.title or f'Issue #{args.issue_number}'}",
+                body=f"Closes #{args.issue_number}\n\n{result.report_markdown}",
+                github_token=config.github_token,
+            )
+            if pr_url:
+                console.print(f"[green]Opened PR:[/green] {pr_url}")
 
     _render_result(result)
     sys.exit(0 if result.success else 1)

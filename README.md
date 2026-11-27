@@ -79,8 +79,11 @@ brew install pr-forge
 pip install pr-forge-ai
 ```
 
-### 3. GitHub Marketplace Action (`.github/workflows/pr-forge.yml`)
-Run `pr-forge init-pr-template --repo .` or paste:
+### 3. GitHub Marketplace Action (Zero User Commits Required)
+Run `pr-forge init-pr-template --repo .` or drop this workflow into `.github/workflows/pr-forge.yml`. Users only provide their external API key as a repository secret (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.) and PR Forge executes **all development, tests, commits, and PR pushes inside GitHub Actions**:
+
+- **Zero-Commit Issue-to-PR**: Open a GitHub Issue with `## Template`, `## PRD`, `## Figma`, and `## Additional Skills` (label `pr-forge` or comment `/forge`) — PR Forge creates a branch, builds the solution, runs tests, commits, pushes, and opens the PR automatically.
+- **PR-to-Code**: Open a PR or comment `/forge` on a PR — PR Forge implements and pushes commits directly to the PR branch via `github-actions[bot]`.
 
 ```yaml
 name: PR Forge Autonomous Implementation
@@ -88,18 +91,24 @@ name: PR Forge Autonomous Implementation
 on:
   pull_request:
     types: [opened, synchronize, labeled]
+  issues:
+    types: [opened, labeled]
   issue_comment:
     types: [created]
 
 jobs:
   forge:
     if: |
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/forge')) ||
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge'))
+      github.actor != 'github-actions[bot]' && (
+        (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, '/forge')) ||
+        (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge')) ||
+        (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'pr-forge'))
+      )
     runs-on: macos-latest
     permissions:
       contents: write
       pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +118,6 @@ jobs:
           api-key: ${{ secrets.GEMINI_API_KEY }}
           figma-token: ${{ secrets.FIGMA_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          provider: gemini
           max-iterations: '6'
           auto-commit: 'true'
           post-comment: 'true'
