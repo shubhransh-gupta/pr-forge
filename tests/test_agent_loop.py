@@ -1,0 +1,93 @@
+import json
+from pathlib import Path
+
+from pr_forge.agent import PRForgeAgent
+from pr_forge.config import ForgeConfig
+from pr_forge.llm import TokenUsage
+from pr_forge.pr_parser import parse_pr_markdown
+
+
+class ScriptedLLM:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.usage = TokenUsage()
+        self.prompts = []
+
+    def generate(self, prompt: str, system_instruction=None) -> str:
+        self.prompts.append((prompt, system_instruction or ""))
+        self.usage.add(max(1, len(prompt) // 4), 50)
+        return self.responses.pop(0)
+
+
+def test_agent_reiterates_until_tests_and_all_prd_requirements_pass(tmp_path: Path):
+    # Create a real python repo with a failing requirement initially
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    (tmp_path / "math_ops.py").write_text("def add(a, b):\n    return 0\n", encoding="utf-8")
+    (tmp_path / "test_math.py").write_text(
+        "from math_ops import add, mul\n"
+        "def test_all():\n"
+        "    assert add(2, 3) == 5\n"
+        "    assert mul(3, 4) == 12\n",
+        encoding="utf-8",
+    )
+
+    pr_md = """
+## Template
+- Keep functions single-line where possible
+
+## PRD
+- [ ] Implement add(a, b)
+- [ ] Implement mul(a, b)
+
+## Additional Skills
+- ponytail-swift
+"""
+    pr_ctx = parse_pr_markdown(pr_md, title="Implement math ops")
+
+    scripted_responses = [
+        # 1. File selection
+        '["math_ops.py", "test_math.py"]',
+        # 2. Iteration 1 implementation (fixes add, forgets mul -> pytest fails)
+        json.dumps({
+            "summary": "Implement add",
+            "files": {"math_ops.py": "def add(a, b):\n    return a + b\n"},
+        }),
+        # 3. Iteration 1 audit
+        json.dumps({
+            "complete": False,
+            "requirements": {"REQ-1": True, "REQ-2": False},
+            "gaps": "mul(a, b) is missing so test_math.py ImportError fails",
+        }),
+        # 4. Iteration 2 implementation (adds mul -> pytest passes)
+        json.dumps({
+            "summary": "Implement mul",
+            "files": {"math_ops.py": "def add(a, b):\n    return a + b\n\ndef mul(a, b):\n    return a * b\n"},
+        }),
+        # 5. Iteration 2 audit
+        json.dumps({
+            "complete": True,
+            "requirements": {"REQ-1": True, "REQ-2": True},
+            "gaps": "",
+        }),
+    ]
+
+    cfg = ForgeConfig(
+        target_repo_dir=tmp_path,
+        max_iterations=4,
+        test_command="pytest -q",
+        create_branch=False,
+        api_key="dummy-key",
+    )
+    llm = ScriptedLLM(scripted_responses)
+    agent = PRForgeAgent(config=cfg, llm=llm)
+    result = agent.run(pr_ctx)
+
+    assert result.success is True
+    assert result.iterations == 2
+    assert result.build_passed is True
+    assert result.requirements_done == 2
+    assert result.requirements_total == 2
+    assert "math_ops.py" in result.modified_files
+    assert result.token_usage["calls"] == 5
+    assert result.skill_tokens_saved > 0
+    assert "Complete & Verified" in result.report_markdown

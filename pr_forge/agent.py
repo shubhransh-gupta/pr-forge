@@ -1,0 +1,347 @@
+"""
+Autonomous PR-to-Production agent with progressive skills, Figma pruning,
+Ponytail-style code optimization, and iterative verify-and-reiterate loop.
+"""
+
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import re
+from typing import Any, Callable, Dict, List, Optional
+
+from .config import ForgeConfig
+from .context_optimizer import (
+    IterationLedger,
+    build_symbol_map,
+    collect_repo_files,
+    read_targeted_files,
+)
+from .figma import resolve_figma_context
+from .git_ops import GitRepo, post_pr_comment
+from .llm import UnifiedLLM
+from .pr_parser import PRContext, parse_pr_markdown
+from .runner import BuildTestRunner
+from .skill_loader import load_progressive_skills
+
+
+@dataclass
+class ForgeResult:
+    success: bool
+    iterations: int
+    modified_files: List[str]
+    requirements_done: int
+    requirements_total: int
+    build_command: str
+    build_passed: bool
+    token_usage: Dict[str, int]
+    skills_loaded: List[str]
+    skill_tokens_saved: int
+    report_markdown: str
+    branch: Optional[str] = None
+    extra: Dict[str, Any] = field(default_factory=dict)
+
+
+def _extract_json_object(text: str) -> Dict[str, Any]:
+    """Extract the first valid JSON object from an LLM response (fenced or raw)."""
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    candidates = [fenced.group(1)] if fenced else []
+    raw_match = re.search(r"\{.*\}", text, re.DOTALL)
+    if raw_match:
+        candidates.append(raw_match.group(0))
+    for cand in candidates:
+        try:
+            parsed = json.loads(cand)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
+    return {}
+
+
+class PRForgeAgent:
+    """Implements PR specs end-to-end in a token-efficient verify-and-reiterate loop."""
+
+    def __init__(
+        self,
+        config: Optional[ForgeConfig] = None,
+        llm: Optional[UnifiedLLM] = None,
+        runner: Optional[BuildTestRunner] = None,
+    ):
+        self.config = config or ForgeConfig()
+        if llm is None:
+            self.config.validate()
+        self.repo_dir = self.config.target_repo_dir.resolve()
+        self.git = GitRepo(self.repo_dir)
+        self.runner = runner or BuildTestRunner(
+            repo_dir=self.repo_dir,
+            custom_cmd=self.config.test_command,
+            timeout=self.config.timeout_per_run,
+        )
+        self.llm = llm or UnifiedLLM(
+            provider=self.config.provider,
+            model=self.config.model,
+            api_key=self.config.api_key,
+            base_url=self.config.base_url,
+            timeout=self.config.timeout_per_run,
+        )
+
+    def _safe_write_files(self, file_map: Dict[str, str]) -> List[str]:
+        written: List[str] = []
+        root = self.repo_dir.resolve()
+        for rel_path, content in file_map.items():
+            if not isinstance(rel_path, str) or not isinstance(content, str):
+                continue
+            target = (root / rel_path).resolve()
+            try:
+                target.relative_to(root)
+            except ValueError:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+            written.append(rel_path)
+        return written
+
+    def _select_target_files(
+        self,
+        pr_ctx: PRContext,
+        symbol_map: str,
+        system_prompt: str,
+    ) -> List[str]:
+        prompt = (
+            "Select existing files to inspect (and/or note up to 5 paths) before implementing this PR.\n"
+            "Return ONLY a JSON array of relative file paths (max 8).\n\n"
+            f"PR Title: {pr_ctx.title}\n"
+            f"PRD:\n{pr_ctx.prd[:2500]}\n\n"
+            f"Changed files hint: {json.dumps(pr_ctx.changed_files_hint)}\n\n"
+            f"Repository Symbol Map:\n{symbol_map}"
+        )
+        resp = self.llm.generate(prompt, system_instruction=system_prompt)
+        match = re.search(r"\[.*?\]", resp, re.DOTALL)
+        if match:
+            try:
+                paths = json.loads(match.group(0))
+                if isinstance(paths, list):
+                    return [str(p) for p in paths[:8]]
+            except json.JSONDecodeError:
+                pass
+        return pr_ctx.changed_files_hint[:6]
+
+    def _audit_iteration(
+        self,
+        pr_ctx: PRContext,
+        diff_text: str,
+        build_passed: bool,
+        build_output: str,
+        system_prompt: str,
+    ) -> Dict[str, Any]:
+        req_lines = "\n".join(f"- {r.id}: {r.text}" for r in pr_ctx.requirements)
+        prompt = (
+            "Audit the current implementation against EVERY PRD requirement, template rule, Figma spec, "
+            "active skills, and Ponytail conciseness (replace bloated imperative loops with higher-order "
+            "functions / high-level Apple APIs where applicable).\n\n"
+            "Return ONLY JSON:\n"
+            "{\n"
+            '  "complete": true | false,\n'
+            '  "requirements": {"REQ-1": true, "REQ-2": false},\n'
+            '  "gaps": "concise list of missing features, build fixes, or Ponytail simplifications needed"\n'
+            "}\n\n"
+            f"Requirements:\n{req_lines}\n\n"
+            f"Build/Test Passed: {build_passed}\n"
+            f"Build/Test Output Tail:\n{build_output[-1500:]}\n\n"
+            f"Current Git Diff / Changes:\n{diff_text[:4000]}"
+        )
+        resp = self.llm.generate(prompt, system_instruction=system_prompt)
+        return _extract_json_object(resp)
+
+    def _build_report(
+        self,
+        pr_ctx: PRContext,
+        ledger: IterationLedger,
+        build_cmd: str,
+        build_passed: bool,
+        skills_loaded: List[str],
+        skills_saved: int,
+    ) -> str:
+        done_n, total_n = pr_ctx.completion_ratio()
+        status_badge = "Complete & Verified" if (build_passed and pr_ctx.all_requirements_complete()) else "Needs Attention"
+        req_md = "\n".join(
+            f"- [{'x' if r.done else ' '}] **{r.id}**: {r.text}"
+            for r in pr_ctx.requirements
+        )
+        files_md = ", ".join(f"`{f}`" for f in sorted(ledger.touched_files)) or "None"
+        return (
+            f"## PR Forge Summary — {status_badge}\n\n"
+            f"- **Iterations**: {ledger.iteration}/{self.config.max_iterations}\n"
+            f"- **Requirements**: {done_n}/{total_n} complete\n"
+            f"- **Verification (`{build_cmd}`)**: {'PASS' if build_passed else 'FAIL'}\n"
+            f"- **Modified Files**: {files_md}\n"
+            f"- **Active Skills**: {', '.join(f'`{s}`' for s in skills_loaded)}\n"
+            f"- **Tokens Used**: {self.llm.usage.total_tokens} "
+            f"(prompt={self.llm.usage.prompt_tokens}, completion={self.llm.usage.completion_tokens}, "
+            f"~{skills_saved} skill tokens saved via progressive loading)\n\n"
+            f"### PRD Checklist\n{req_md}\n"
+        )
+
+    def run(
+        self,
+        pr_context: PRContext,
+        on_step: Optional[Callable[[str], None]] = None,
+    ) -> ForgeResult:
+        """Execute the full PR-to-code verify-and-reiterate loop."""
+        def log(msg: str) -> None:
+            if on_step:
+                on_step(msg)
+
+        repo_files = collect_repo_files(self.repo_dir)
+        symbol_map = build_symbol_map(self.repo_dir, repo_files)
+        figma_summary = resolve_figma_context(pr_context.figma_specs, self.config.figma_token)
+        loaded_skills = load_progressive_skills(
+            requested_skills=pr_context.skills,
+            prd_text=f"{pr_context.title}\n{pr_context.prd}\n{pr_context.template}",
+            repo_files=repo_files,
+            repo_dir=self.repo_dir,
+            enforce_ponytail=self.config.enforce_ponytail,
+        )
+        log(f"Loaded progressive skills ({', '.join(loaded_skills.selected_names)}); saved ~{loaded_skills.tokens_saved_estimate} tokens.")
+
+        branch_name: Optional[str] = None
+        if self.git.is_git_repo() and self.config.create_branch:
+            slug = re.sub(r"[^a-zA-Z0-9_-]", "-", (pr_context.title or "feature").lower())[:28].strip("-") or "feature"
+            branch_name = f"{self.config.branch_prefix}-{pr_context.pr_number or slug}"
+            self.git.create_and_checkout_branch(branch_name)
+            log(f"Checked out branch `{branch_name}`.")
+
+        system_prompt = (
+            "You are PR Forge, an autonomous senior software & iOS/Xcode 27 architect.\n"
+            "Follow all active skills strictly. Optimize Swift/code using Ponytail rules: "
+            "prefer standard library higher-order functions and high-level native Apple APIs over verbose boilerplate.\n"
+            "Keep outputs minimal and token-efficient.\n\n"
+            f"{loaded_skills.combined_prompt}"
+        )
+
+        candidate_paths = self._select_target_files(pr_context, symbol_map, system_prompt)
+        log(f"Targeted {len(candidate_paths)} files from symbol map.")
+
+        build_cmd = self.runner.detect_command()
+        ledger = IterationLedger()
+        build_passed = False
+
+        while ledger.iteration < self.config.max_iterations:
+            ledger.iteration += 1
+            log(f"Iteration {ledger.iteration}/{self.config.max_iterations}: implementing & verifying...")
+
+            files_to_read = list(dict.fromkeys(candidate_paths + sorted(ledger.touched_files)))
+            file_contents = read_targeted_files(self.repo_dir, files_to_read)
+
+            impl_prompt = (
+                "Implement or refine the solution for this PR. Only output files you create or modify.\n"
+                "Return ONLY valid JSON matching:\n"
+                "{\n"
+                '  "summary": "short 1-line summary",\n'
+                '  "files": {"relative/path.ext": "complete file content"}\n'
+                "}\n\n"
+                f"PR Title: {pr_context.title}\n"
+                f"Template / Architecture:\n{pr_context.template or '(none)'}\n\n"
+                f"PRD:\n{pr_context.prd}\n\n"
+                f"Figma Spec:\n{figma_summary or '(none)'}\n\n"
+                f"Rolling State:\n{ledger.render(pr_context.requirements)}\n\n"
+                f"Repository Symbol Map:\n{symbol_map}\n\n"
+                f"Targeted File Contents:\n{json.dumps(file_contents, indent=2)}"
+            )
+            raw_impl = self.llm.generate(impl_prompt, system_instruction=system_prompt)
+            parsed_impl = _extract_json_object(raw_impl)
+            file_updates = parsed_impl.get("files") or {}
+            if isinstance(file_updates, dict) and file_updates:
+                written = self._safe_write_files(file_updates)
+                ledger.touched_files.update(written)
+                log(f"Updated {len(written)} file(s): {', '.join(written)}")
+            else:
+                log("No file edits parsed in this step; running verification & audit.")
+
+            # Refresh repo files/symbol map if new files were added
+            repo_files = collect_repo_files(self.repo_dir)
+            symbol_map = build_symbol_map(self.repo_dir, repo_files)
+
+            test_res = self.runner.run(build_cmd)
+            build_passed = test_res.passed
+            ledger.last_build_status = "PASS" if build_passed else f"FAIL (exit {test_res.exit_code})"
+            ledger.last_error_tail = "" if build_passed else test_res.output_summary
+            log(f"Build/Test `{build_cmd}` -> {ledger.last_build_status}")
+
+            diff_text = self.git.get_diff() if self.git.is_git_repo() else "\n".join(sorted(ledger.touched_files))
+            if not diff_text and ledger.touched_files:
+                snap = read_targeted_files(self.repo_dir, sorted(ledger.touched_files), max_chars_per_file=2000)
+                diff_text = json.dumps(snap)
+
+            audit = self._audit_iteration(
+                pr_ctx=pr_context,
+                diff_text=diff_text,
+                build_passed=build_passed,
+                build_output=test_res.output_summary,
+                system_prompt=system_prompt,
+            )
+
+            req_status = audit.get("requirements") or {}
+            if isinstance(req_status, dict):
+                for req in pr_context.requirements:
+                    if req.id in req_status:
+                        req.done = bool(req_status[req.id])
+
+            audit_complete = bool(audit.get("complete", False))
+            ledger.last_audit_notes = str(audit.get("gaps") or "")
+
+            done_n, total_n = pr_context.completion_ratio()
+            log(f"Self-audit: {done_n}/{total_n} requirements complete; audit_complete={audit_complete}")
+
+            if build_passed and (pr_context.all_requirements_complete() or (audit_complete and total_n == 0)):
+                # Ensure single-requirement fallback marks done if audit_complete is True
+                for req in pr_context.requirements:
+                    req.done = True
+                break
+
+        success = build_passed and pr_context.all_requirements_complete()
+        report = self._build_report(
+            pr_ctx=pr_context,
+            ledger=ledger,
+            build_cmd=build_cmd,
+            build_passed=build_passed,
+            skills_loaded=loaded_skills.selected_names,
+            skills_saved=loaded_skills.tokens_saved_estimate,
+        )
+
+        if success and self.config.auto_commit and self.git.is_git_repo():
+            self.git.stage_all_and_commit(f"feat(pr-forge): implement {pr_context.title or 'PR specification'}")
+
+        if self.config.post_pr_comment and pr_context.repo_slug and pr_context.pr_number:
+            post_pr_comment(pr_context.repo_slug, pr_context.pr_number, report, self.config.github_token)
+
+        done_n, total_n = pr_context.completion_ratio()
+        return ForgeResult(
+            success=success,
+            iterations=ledger.iteration,
+            modified_files=sorted(ledger.touched_files),
+            requirements_done=done_n,
+            requirements_total=total_n,
+            build_command=build_cmd,
+            build_passed=build_passed,
+            token_usage={
+                "prompt_tokens": self.llm.usage.prompt_tokens,
+                "completion_tokens": self.llm.usage.completion_tokens,
+                "total_tokens": self.llm.usage.total_tokens,
+                "calls": self.llm.usage.calls,
+            },
+            skills_loaded=loaded_skills.selected_names,
+            skill_tokens_saved=loaded_skills.tokens_saved_estimate,
+            report_markdown=report,
+            branch=branch_name,
+        )
+
+    @classmethod
+    def from_markdown(
+        cls,
+        markdown_text: str,
+        title: str = "",
+        config: Optional[ForgeConfig] = None,
+    ) -> ForgeResult:
+        ctx = parse_pr_markdown(body=markdown_text, title=title)
+        return cls(config=config).run(ctx)

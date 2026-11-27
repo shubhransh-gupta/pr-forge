@@ -1,0 +1,97 @@
+name: 'PR Forge — PR-to-Code Autonomous Agent'
+description: 'Implements PR templates, PRDs, Figma specs, and skills in a token-efficient verify-and-reiterate loop with Xcode 27 iOS & Ponytail Swift.'
+author: 'Shubhransh Gupta'
+branding:
+  icon: 'zap'
+  color: 'blue'
+
+inputs:
+  api-key:
+    description: 'LLM API key (Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter)'
+    required: true
+  provider:
+    description: 'LLM provider: gemini, anthropic, openai, deepseek, openrouter, ollama'
+    required: false
+    default: 'gemini'
+  model:
+    description: 'Optional model override'
+    required: false
+    default: ''
+  figma-token:
+    description: 'Optional Figma personal access token for live design node extraction'
+    required: false
+    default: ''
+  github-token:
+    description: 'GitHub token (defaults to github.token) for PR fetching and summary comments'
+    required: false
+    default: '${{ github.token }}'
+  pr-number:
+    description: 'Pull Request number override (auto-detected from pull_request or issue_comment events)'
+    required: false
+    default: ''
+  test-command:
+    description: 'Custom build/test verification command (auto-detects swift test / xcodebuild / pytest / npm test)'
+    required: false
+    default: ''
+  max-iterations:
+    description: 'Maximum verify-and-reiterate iterations'
+    required: false
+    default: '6'
+  auto-commit:
+    description: 'Automatically commit verified changes to the PR branch'
+    required: false
+    default: 'true'
+  post-comment:
+    description: 'Post a structured completion & token-usage report on the PR'
+    required: false
+    default: 'true'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Install PR Forge
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        pip install "${{ github.action_path }}"
+
+    - name: Configure Git Identity
+      shell: bash
+      run: |
+        git config user.name "PR Forge Bot"
+        git config user.email "bot@pr-forge.dev"
+
+    - name: Run PR Forge Loop
+      shell: bash
+      env:
+        GEMINI_API_KEY: ${{ inputs.api-key }}
+        ANTHROPIC_API_KEY: ${{ inputs.api-key }}
+        OPENAI_API_KEY: ${{ inputs.api-key }}
+        DEEPSEEK_API_KEY: ${{ inputs.api-key }}
+        OPENROUTER_API_KEY: ${{ inputs.api-key }}
+        FIGMA_TOKEN: ${{ inputs.figma-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        PR_NUM="${{ inputs.pr-number }}"
+        if [ -z "$PR_NUM" ]; then
+          PR_NUM="${{ github.event.pull_request.number || github.event.issue.number }}"
+        fi
+        ARGS=(pr "$PR_NUM" --gh-repo "${{ github.repository }}" --provider "${{ inputs.provider }}" --max-iterations "${{ inputs.max-iterations }}")
+        if [ -n "${{ inputs.model }}" ]; then
+          ARGS+=(--model "${{ inputs.model }}")
+        fi
+        if [ -n "${{ inputs.test-command }}" ]; then
+          ARGS+=(--test-cmd "${{ inputs.test-command }}")
+        fi
+        if [ "${{ inputs.auto-commit }}" = "true" ]; then
+          ARGS+=(--auto-commit)
+        fi
+        if [ "${{ inputs.post-comment }}" = "true" ]; then
+          ARGS+=(--post-comment)
+        fi
+        pr-forge "${ARGS[@]}"
