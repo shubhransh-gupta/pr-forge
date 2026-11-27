@@ -135,13 +135,13 @@ pr-forge init-pr-template --repo .
 pr-forge run --repo . --pr-file pr_spec.md --max-iterations 6
 
 # Implement directly from a live GitHub PR
-pr-forge pr 1 --gh-repo shubhransh-gupta/xib-to-swiftui --repo . --auto-commit --post-comment
+pr-forge pr 2 --gh-repo shubhransh-gupta/spreading-aroma --repo . --auto-commit --post-comment
 ```
 
 ---
 
 ## Example Showcase Built with PR Forge
-- **[XibToSwiftUI](https://github.com/shubhransh-gupta/xib-to-swiftui)** — Native macOS Xcode app that extracts uploaded `.zip` / `.xib` files and generates SwiftUI views head-to-head ([PR #1](https://github.com/shubhransh-gupta/xib-to-swiftui/pull/1)).
+- **[Spreading Aroma](https://github.com/shubhransh-gupta/spreading-aroma)** — Native macOS Xcode app that transforms uploaded `.zip` / `.xib` files head-to-head into SwiftUI ([PR #1](https://github.com/shubhransh-gupta/spreading-aroma/pull/1)).
 
 ---
 
