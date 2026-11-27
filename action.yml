@@ -1,5 +1,5 @@
 name: 'PR Forge — PR-to-Code Autonomous Agent'
-description: 'Implements PR templates, PRDs, Figma specs, and skills in a token-efficient verify-and-reiterate loop with Xcode 27 iOS & Ponytail Swift.'
+description: 'Token-efficient PR-to-code agent with Xcode 27 iOS skills, Figma specs, and verify-reiterate loop.'
 author: 'Shubhransh Gupta'
 branding:
   icon: 'zap'

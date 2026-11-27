@@ -23,7 +23,7 @@ Corner radius 16, gap 12
 ## Additional Skills
 - ios-xcode27
 - .github/skills/team-rules.md
-<!-- pr-forge-skills: ponytail-swift -->
+<!-- pr-forge-skills: swift-concise -->
 """
     ctx = parse_pr_markdown(body=body, title="Add Workout Grid", pr_number=42, repo_slug="owner/app")
     assert ctx.title == "Add Workout Grid"
@@ -39,4 +39,4 @@ Corner radius 16, gap 12
     assert "Corner radius 16" in ctx.figma_specs[0].inline_spec
     assert "ios-xcode27" in ctx.skills
     assert ".github/skills/team-rules.md" in ctx.skills
-    assert "ponytail-swift" in ctx.skills
+    assert "swift-concise" in ctx.skills

@@ -1,5 +1,5 @@
 """
-Progressive skill loader with built-in Xcode 27 iOS / Ponytail Swift skills
+Progressive skill loader with built-in Xcode 27 iOS / Zero-Bloat Swift skills
 and optional local macOS Xcode AdditionalDocumentation lookup.
 """
 
@@ -18,10 +18,10 @@ XCODE_ADDITIONAL_DOCS_DIR = Path(
 )
 
 SKILL_CATALOG: Dict[str, Dict[str, object]] = {
-    "ponytail-swift": {
-        "file": "ponytail-swift.md",
-        "summary": "Ponytail ladder-of-laziness & 1-line higher-order Swift / native Apple API idioms",
-        "keywords": ["swift", "ios", "macos", "ponytail", "refactor", "clean", "uikit", "swiftui"],
+    "swift-concise": {
+        "file": "swift-concise.md",
+        "summary": "Zero-bloat decision ladder & 1-line higher-order Swift / native Apple API idioms",
+        "keywords": ["swift", "ios", "macos", "concise", "refactor", "clean", "uikit", "swiftui"],
     },
     "swiftui-27": {
         "file": "swiftui-27.md",
@@ -46,14 +46,14 @@ SKILL_CATALOG: Dict[str, Dict[str, object]] = {
 }
 
 SKILL_ALIASES: Dict[str, List[str]] = {
-    "ios": ["ponytail-swift", "swiftui-27", "uikit-modern", "apple-frameworks"],
-    "ios-xcode27": ["ponytail-swift", "swiftui-27", "uikit-modern", "apple-frameworks"],
-    "xcode27": ["ponytail-swift", "swiftui-27", "uikit-modern", "apple-frameworks"],
-    "xcode-27": ["ponytail-swift", "swiftui-27", "uikit-modern", "apple-frameworks"],
-    "swift": ["ponytail-swift", "apple-frameworks"],
-    "swiftui": ["ponytail-swift", "swiftui-27"],
-    "uikit": ["ponytail-swift", "uikit-modern"],
-    "ponytail": ["ponytail-swift"],
+    "ios": ["swift-concise", "swiftui-27", "uikit-modern", "apple-frameworks"],
+    "ios-xcode27": ["swift-concise", "swiftui-27", "uikit-modern", "apple-frameworks"],
+    "xcode27": ["swift-concise", "swiftui-27", "uikit-modern", "apple-frameworks"],
+    "xcode-27": ["swift-concise", "swiftui-27", "uikit-modern", "apple-frameworks"],
+    "swift": ["swift-concise", "apple-frameworks"],
+    "swiftui": ["swift-concise", "swiftui-27"],
+    "uikit": ["swift-concise", "uikit-modern"],
+    "concise": ["swift-concise"],
 }
 
 
@@ -139,7 +139,7 @@ def load_progressive_skills(
     prd_text: str,
     repo_files: List[str],
     repo_dir: Path,
-    enforce_ponytail: bool = True,
+    enforce_concise_swift: bool = True,
 ) -> LoadedSkills:
     """
     Stage-1/Stage-2 progressive skill loader:
@@ -173,8 +173,8 @@ def load_progressive_skills(
 
     # Auto-detect relevant Apple/Xcode 27 skills without loading unrelated ones
     if is_apple_repo:
-        if enforce_ponytail and "ponytail-swift" not in selected_builtin:
-            selected_builtin.append("ponytail-swift")
+        if enforce_concise_swift and "swift-concise" not in selected_builtin:
+            selected_builtin.append("swift-concise")
         for skill_name, meta in SKILL_CATALOG.items():
             if skill_name in selected_builtin:
                 continue

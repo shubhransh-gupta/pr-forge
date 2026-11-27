@@ -32,7 +32,7 @@
 > Note: Create/verify your Reddit account manually (Reddit requires email verification & CAPTCHA) before posting, and follow each subreddit's Show-Off / Self-Promotion rules.
 
 ### Draft A — `r/iOSProgramming` & `r/swift`
-**Title:** I built PR Forge — a token-efficient PR-to-Code agent with Xcode 27 SwiftUI/UIKit skills & Ponytail-style Swift optimization
+**Title:** I built PR Forge — a token-efficient PR-to-Code agent with Xcode 27 SwiftUI/UIKit skills & 1-line Swift optimization
 
 **Body:**
 Most PR coding bots dump huge files into context, burn tokens, and generate 40 lines of imperative boilerplate when 3 lines of Swift would do.
@@ -41,13 +41,13 @@ I built **PR Forge** (`pr-forge-ai`) — an open-source GitHub Action + CLI + Ag
 
 What makes it different for Apple/iOS devs:
 - **Xcode 27 / SDK 27 ready**: Understands `@State` macro migration rules, `@ContentBuilder` unification, `.reorderable()` / `.reorderContainer`, `swipeActionsContainer()`, `ToolbarOverflowMenu`, Liquid Glass (`.glassEffect()` / `UIGlassEffect`), `WebView`/`WebPage`, `FoundationModels`, `SwiftData` class inheritance, `InlineArray`/`Span`, and UIKit `traitCollection.displayScale` modernization.
-- **Ponytail-style Swift conciseness**: Enforces a "ladder of laziness" — preferring `map`/`compactMap`/`Dictionary(grouping:by:)`/`KeyPathComparator` and high-level Apple APIs over verbose loops and redundant wrapper classes.
+- **Zero-Bloat Swift conciseness**: Prefers `map`/`compactMap`/`Dictionary(grouping:by:)`/`KeyPathComparator` and high-level Apple APIs over verbose loops and redundant wrapper classes.
 - **Lower token usage**: Progressive skill loading + symbol-map planning + Figma vector pruning + an O(1) rolling iteration ledger.
 
-Install via `pip install pr-forge-ai`, Homebrew (`Formula/pr-forge.rb`), or drop `shubhransh-gupta/pr-forge@v1` into `.github/workflows/`.
+Install via `pip install pr-forge-ai`, `brew install shubhransh-gupta/tap/pr-forge`, or drop `shubhransh-gupta/pr-forge@v1` into `.github/workflows/`.
 Repo: https://github.com/shubhransh-gupta/pr-forge
 
-Would love feedback from Swift/iOS engineers — especially on which Xcode 27 edge cases or Ponytail patterns you'd want added next!
+Would love feedback from Swift/iOS engineers — especially on which Xcode 27 edge cases or Swift idioms you'd want added next!
 
 ---
 
@@ -57,10 +57,10 @@ Would love feedback from Swift/iOS engineers — especially on which Xcode 27 ed
 **Body:**
 I got tired of AI PR agents stopping after one half-baked commit or blowing through API credits by re-sending the entire codebase on every retry.
 
-So I built **PR Forge** (`pip install pr-forge-ai` / GitHub Marketplace Action):
+So I built **PR Forge** (`pip install pr-forge-ai` / `brew install shubhransh-gupta/tap/pr-forge` / GitHub Marketplace Action):
 1. Parses `## Template`, `## PRD`, `## Figma`, and `## Additional Skills` from any PR.
 2. Uses symbol maps, pruned Figma trees, and progressive skill loading to cut token usage.
 3. Loops through **Implement -> Build/Test -> Self-Audit PRD checklist -> Reiterate** until every acceptance criterion passes.
-4. Ships with distilled Xcode 27 iOS skills + Ponytail-style minimal code rules.
+4. Ships with distilled Xcode 27 iOS skills + Zero-Bloat Swift rules.
 
 Repo: https://github.com/shubhransh-gupta/pr-forge — curious how you handle PRD-to-PR workflows on your team!

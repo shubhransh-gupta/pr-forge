@@ -53,7 +53,7 @@ class ForgeConfig:
     auto_commit: bool = False
     post_pr_comment: bool = False
     token_budget: int = 24000
-    enforce_ponytail: bool = True
+    enforce_concise_swift: bool = True
 
     def __post_init__(self) -> None:
         if not self.figma_token:

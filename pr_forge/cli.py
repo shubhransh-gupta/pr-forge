@@ -22,7 +22,7 @@ console = Console()
 
 PR_TEMPLATE_CONTENT = """## Template
 <!-- Optional: target architecture, starter pattern, or folder conventions -->
-- SwiftUI / UIKit / MVVM or direct @Observable state (Ponytail-minimal, zero redundant wrappers)
+- SwiftUI / UIKit / @Observable state (zero-bloat, no redundant wrappers)
 
 ## PRD
 <!-- Describe what to build and list verifiable acceptance criteria -->
@@ -33,9 +33,9 @@ PR_TEMPLATE_CONTENT = """## Template
 <!-- Paste Figma URL (https://www.figma.com/design/...) or inline design tokens -->
 
 ## Additional Skills
-<!-- Built-in: ios-xcode27, swiftui-27, uikit-modern, apple-frameworks, ponytail-swift, or custom .md paths -->
+<!-- Built-in: ios-xcode27, swiftui-27, uikit-modern, apple-frameworks, swift-concise, or custom .md paths -->
 - ios-xcode27
-- ponytail-swift
+- swift-concise
 """
 
 WORKFLOW_TEMPLATE_CONTENT = """name: PR Forge Autonomous Implementation
@@ -88,7 +88,7 @@ def _build_config(args: argparse.Namespace, repo_path: Path) -> ForgeConfig:
         create_branch=args.create_branch,
         auto_commit=args.auto_commit,
         post_pr_comment=args.post_comment,
-        enforce_ponytail=not args.no_ponytail,
+        enforce_concise_swift=not args.no_concise_swift,
     )
 
 
@@ -135,13 +135,13 @@ def _add_common_agent_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--create-branch", action="store_true", help="Create a working git branch")
     parser.add_argument("--auto-commit", action="store_true", help="Commit verified changes automatically")
     parser.add_argument("--post-comment", action="store_true", help="Post summary comment back to GitHub PR")
-    parser.add_argument("--no-ponytail", action="store_true", help="Disable automatic Ponytail Swift rule injection")
+    parser.add_argument("--no-concise-swift", action="store_true", help="Disable automatic Zero-Bloat Swift rule injection")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="pr-forge",
-        description="PR Forge — Token-efficient PR-to-Production agent with Xcode 27 iOS & Ponytail Swift skills.",
+        description="PR Forge — Token-efficient PR-to-Production agent with Xcode 27 iOS & Zero-Bloat Swift skills.",
     )
     parser.add_argument("--version", action="version", version=f"pr-forge {__version__}")
     sub = parser.add_subparsers(dest="command")
@@ -157,7 +157,7 @@ def main() -> None:
     pr_p.add_argument("--gh-repo", required=True, help="GitHub repository slug (owner/repo)")
     _add_common_agent_flags(pr_p)
 
-    sub.add_parser("skills", help="List bundled Xcode 27 iOS, Ponytail Swift, and PR efficiency skills")
+    sub.add_parser("skills", help="List bundled Xcode 27 iOS, Zero-Bloat Swift, and PR efficiency skills")
     sub.add_parser("doctor", help="Check LLM keys, GitHub CLI, Figma token, and Xcode 27 availability")
 
     init_p = sub.add_parser("init-pr-template", help="Install PR template & GitHub Action workflow into a repo")

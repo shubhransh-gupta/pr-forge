@@ -1,10 +1,10 @@
 class PrForge < Formula
   include Language::Python::Virtualenv
 
-  desc "Token-efficient PR-to-Production agent with Xcode 27 iOS & Ponytail Swift skills"
+  desc "Token-efficient PR-to-Production agent with Xcode 27 iOS & Zero-Bloat Swift skills"
   homepage "https://github.com/shubhransh-gupta/pr-forge"
-  url "https://github.com/shubhransh-gupta/pr-forge/archive/refs/tags/v0.2.0.tar.gz"
-  sha256 "e7b1ed57b1084f936b4a0c15a7c54c91edbbb0bf650135be22fee0c225c555f8"
+  url "https://github.com/shubhransh-gupta/pr-forge/archive/refs/tags/v0.3.0.tar.gz"
+  sha256 "REPLACE_WITH_V030_SHA256"
   license "MIT"
 
   depends_on "python@3.14"
@@ -59,6 +59,6 @@ class PrForge < Formula
   end
 
   test do
-    assert_match "ponytail-swift", shell_output("#{bin}/pr-forge skills")
+    assert_match "swift-concise", shell_output("#{bin}/pr-forge skills")
   end
 end

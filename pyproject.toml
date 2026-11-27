@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pr-forge-ai"
-version = "0.2.0"
-description = "Token-efficient PR-to-Production autonomous agent with Xcode 27 iOS skills and Ponytail-style Swift optimization."
+version = "0.3.0"
+description = "Token-efficient PR-to-Production autonomous agent with Xcode 27 iOS skills and Zero-Bloat Swift."
 readme = "README.md"
 authors = [{ name = "Shubhransh Gupta" }]
 license = "MIT"
@@ -18,7 +18,7 @@ keywords = [
     "swiftui",
     "uikit",
     "xcode-27",
-    "ponytail",
+    "swift-6",
     "ai-agent",
     "figma",
 ]

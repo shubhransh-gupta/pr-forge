@@ -4,35 +4,28 @@
       <stop offset="0%" stop-color="#0b1020"/>
       <stop offset="100%" stop-color="#111936"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#818cf8"/>
-    </linearGradient>
   </defs>
   <rect width="900" height="420" rx="16" fill="url(#bg)" stroke="#1e293b" stroke-width="2"/>
-  <!-- Window chrome -->
   <circle cx="28" cy="24" r="6" fill="#ef4444"/>
   <circle cx="48" cy="24" r="6" fill="#f59e0b"/>
   <circle cx="68" cy="24" r="6" fill="#22c55e"/>
-  <text x="450" y="29" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">pr-forge — PR #42 • Xcode 27 + Ponytail Swift Loop</text>
+  <text x="450" y="29" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">pr-forge — PR #42 • Xcode 27 + Zero-Bloat Swift Loop</text>
   <line x1="0" y1="46" x2="900" y2="46" stroke="#1e293b" stroke-width="1"/>
 
-  <!-- Left panel: Command & Loop -->
   <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
     <text x="26" y="78" fill="#38bdf8">$ pr-forge pr 42 --gh-repo acme/ios-app --auto-commit</text>
     <text x="26" y="106" fill="#cbd5e1">• Parsed PR #42: Template + 4 PRD checks + Figma node 12:34</text>
-    <text x="26" y="130" fill="#a78bfa">• Progressive Skills: ponytail-swift, swiftui-27, apple-frameworks</text>
+    <text x="26" y="130" fill="#a78bfa">• Progressive Skills: swift-concise, swiftui-27, apple-frameworks</text>
     <text x="26" y="154" fill="#34d399">• Symbol Map: 42 files → 180 lines (saved ~68% prompt tokens)</text>
     <text x="26" y="184" fill="#fbbf24">• Iteration 1/6: generating SwiftUI 27 + Liquid Glass views...</text>
     <text x="26" y="208" fill="#f87171">• swift test → 1 missing requirement (REQ-3 sort order)</text>
     <text x="26" y="238" fill="#fbbf24">• Iteration 2/6: refining with KeyPathComparator (1 line)...</text>
     <text x="26" y="262" fill="#22c55e">✓ swift test → PASS (all 14 tests passing)</text>
-    <text x="26" y="286" fill="#22c55e">✓ Self-Audit: 4/4 PRD requirements complete • Ponytail clean</text>
+    <text x="26" y="286" fill="#22c55e">✓ Self-Audit: 4/4 PRD requirements complete • Zero-Bloat Swift</text>
   </g>
 
-  <!-- Bottom Ponytail comparison card -->
   <rect x="24" y="308" width="852" height="90" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1"/>
-  <text x="40" y="332" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="bold">PONYTAIL SWIFT OPTIMIZATION (10 LINES → 1 LINE)</text>
+  <text x="40" y="332" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="bold">PR FORGE ZERO-BLOAT SWIFT (10 LINES → 1 LINE)</text>
   <text x="40" y="356" fill="#f87171" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">- var grouped: [Category: [Item]] = [:]; for item in items { ... } // 10 lines</text>
   <text x="40" y="378" fill="#4ade80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">+ let grouped = Dictionary(grouping: items.filter(\.isActive), by: \.category)</text>
 </svg>

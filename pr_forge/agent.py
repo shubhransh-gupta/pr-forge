@@ -1,6 +1,6 @@
 """
 Autonomous PR-to-Production agent with progressive skills, Figma pruning,
-Ponytail-style code optimization, and iterative verify-and-reiterate loop.
+Zero-Bloat Swift optimization, and iterative verify-and-reiterate loop.
 """
 
 from dataclasses import dataclass, field
@@ -138,13 +138,13 @@ class PRForgeAgent:
         req_lines = "\n".join(f"- {r.id}: {r.text}" for r in pr_ctx.requirements)
         prompt = (
             "Audit the current implementation against EVERY PRD requirement, template rule, Figma spec, "
-            "active skills, and Ponytail conciseness (replace bloated imperative loops with higher-order "
+            "active skills, and Zero-Bloat conciseness (replace bloated imperative loops with higher-order "
             "functions / high-level Apple APIs where applicable).\n\n"
             "Return ONLY JSON:\n"
             "{\n"
             '  "complete": true | false,\n'
             '  "requirements": {"REQ-1": true, "REQ-2": false},\n'
-            '  "gaps": "concise list of missing features, build fixes, or Ponytail simplifications needed"\n'
+            '  "gaps": "concise list of missing features, build fixes, or code simplifications needed"\n'
             "}\n\n"
             f"Requirements:\n{req_lines}\n\n"
             f"Build/Test Passed: {build_passed}\n"
@@ -201,7 +201,7 @@ class PRForgeAgent:
             prd_text=f"{pr_context.title}\n{pr_context.prd}\n{pr_context.template}",
             repo_files=repo_files,
             repo_dir=self.repo_dir,
-            enforce_ponytail=self.config.enforce_ponytail,
+            enforce_concise_swift=self.config.enforce_concise_swift,
         )
         log(f"Loaded progressive skills ({', '.join(loaded_skills.selected_names)}); saved ~{loaded_skills.tokens_saved_estimate} tokens.")
 
@@ -214,7 +214,7 @@ class PRForgeAgent:
 
         system_prompt = (
             "You are PR Forge, an autonomous senior software & iOS/Xcode 27 architect.\n"
-            "Follow all active skills strictly. Optimize Swift/code using Ponytail rules: "
+            "Follow all active skills strictly. Write minimal, zero-bloat Swift/code: "
             "prefer standard library higher-order functions and high-level native Apple APIs over verbose boilerplate.\n"
             "Keep outputs minimal and token-efficient.\n\n"
             f"{loaded_skills.combined_prompt}"

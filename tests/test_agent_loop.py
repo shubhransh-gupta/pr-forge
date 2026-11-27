@@ -42,7 +42,7 @@ def test_agent_reiterates_until_tests_and_all_prd_requirements_pass(tmp_path: Pa
 - [ ] Implement mul(a, b)
 
 ## Additional Skills
-- ponytail-swift
+- swift-concise
 """
     pr_ctx = parse_pr_markdown(pr_md, title="Implement math ops")
 

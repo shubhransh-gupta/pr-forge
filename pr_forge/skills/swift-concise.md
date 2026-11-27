@@ -1,8 +1,8 @@
-# Ponytail Swift Optimization Rules ("Ladder of Laziness")
+# Swift Zero-Bloat & Higher-Order Rules
 
 Write minimal, senior-level Swift: 1 expressive line beats 10 lines of imperative boilerplate.
 
-## 1. Ladder of Laziness (Ask Before Writing Any Line)
+## 1. Zero-Bloat Decision Ladder (Ask Before Writing Any Line)
 1. **Delete / Reuse**: Does an Apple framework or existing repo type already do this? Use it directly.
 2. **Standard Library / Higher-Order First**: Never write a manual `for` loop with a mutable accumulator when `map`, `compactMap`, `flatMap`, `filter`, `reduce`, `first(where:)`, `allSatisfy`, `contains(where:)`, `Dictionary(grouping:by:)`, `Dictionary(uniqueKeysWithValues:)`, `zip`, or `sorted(using: KeyPathComparator(...))` solves it in one expression.
 3. **Zero Unnecessary Wrappers**: Do not invent `BaseViewModel`, `NetworkManagerProtocolImpl`, or single-use helper structs unless polymorphism or testing explicitly requires them.
