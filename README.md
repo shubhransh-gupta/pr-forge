@@ -1,50 +1,97 @@
 # ⚡ PR Forge (`pr-forge-ai`)
 
-**Token-efficient PR-to-Production autonomous development agent** with built-in **Xcode 27 iOS skills** (SwiftUI 27, UIKit Modernization, Apple Frameworks) and **Ponytail-style Swift optimization**.
+[![GitHub Release](https://img.shields.io/github/v/release/shubhransh-gupta/pr-forge?style=for-the-badge&color=38bdf8)](https://github.com/shubhransh-gupta/pr-forge/releases)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-PR%20Forge%20%40v1-818cf8?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/shubhransh-gupta/pr-forge)
+[![PyPI](https://img.shields.io/badge/PyPI-pr--forge--ai-3775A9?style=for-the-badge&logo=pypi&logoColor=white)](https://pypi.org/project/pr-forge-ai/)
+[![Homebrew](https://img.shields.io/badge/Homebrew-shubhransh--gupta%2Ftap-FBB040?style=for-the-badge&logo=homebrew&logoColor=black)](https://github.com/shubhransh-gupta/homebrew-tap)
+[![Xcode 27](https://img.shields.io/badge/Xcode%2027-SwiftUI%20%2B%20UIKit-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://developer.apple.com)
+[![GitHub Stars](https://img.shields.io/github/stars/shubhransh-gupta/pr-forge?style=for-the-badge&color=30d158)](https://github.com/shubhransh-gupta/pr-forge/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
-Drop a **Template**, **PRD**, **Figma link/tokens**, and **Skills** into any Pull Request — PR Forge plans from a compact symbol map, implements with minimal expressive Swift/code, verifies builds & tests, self-audits every PRD checklist item, and loops until the full solution passes.
+**Token-efficient PR-to-Production autonomous agent** built for **iOS / Swift (Xcode 27)** and multi-language repositories — combining **PR Templates + PRDs + Figma + Custom Skills**, **Ponytail-style 1-line Swift optimization**, and a **self-auditing verify-and-reiterate loop**.
+
+<p align="center">
+  <img src="assets/demo.svg" alt="PR Forge Live Terminal & Ponytail Swift Demo" width="100%" />
+</p>
+
+> If PR Forge saves you tokens or ships cleaner SwiftUI/UIKit PRs, please consider giving it a **Star** — it helps more iOS engineers discover it!
 
 ---
 
-## Why PR Forge?
+## Why iOS & Full-Stack Teams Use PR Forge
 
-- **PR-Native Inputs**: Parses `## Template`, `## PRD`, `## Figma`, and `## Additional Skills` directly from any PR body or markdown spec.
-- **Token-Efficient by Design**:
-  - **Progressive Skill Loading**: Injects only the skills matching the PR/repo instead of dumping massive prompts.
-  - **Symbol-Map Planning**: Reads type/function outlines first, then loads only targeted files under a token budget.
-  - **O(1) Rolling State Ledger**: Keeps prompt size flat across multiple verify-and-reiterate rounds.
-  - **Figma Tree Pruning**: Strips vector/geometry bloat, keeping layout axes, spacing, radii, hex fills, typography, and copy.
-- **Xcode 27 iOS & Apple Ecosystem Ready**:
-  - **SwiftUI 27**: `@State` macro rules, `@ContentBuilder`, `.reorderable()` / `.reorderContainer(for:)`, `swipeActionsContainer()`, `AsyncImage(request:)`, `alert(item:)` / `confirmationDialog(item:)`, `ToolbarOverflowMenu`, Liquid Glass (`.glassEffect()` / `GlassEffectContainer`), `WebView` / `WebPage`, `AlarmKit`.
-  - **UIKit Modernization**: `traitCollection.displayScale` + `registerForTraitChanges`, `SceneDelegate`, `safeAreaLayoutGuide`, `UIGlassEffect` / `UIGlassContainerEffect`, scroll edge effects.
-  - **Apple Frameworks**: `FoundationModels` (`LanguageModelSession`, `@Generable`), `SwiftData` inheritance, Swift 6.2 concurrency, `InlineArray` & `Span`, `AppIntents`, `StoreKit`, `Chart3D`, `GeoToolbox`, `WidgetKit` / visionOS widgets.
-- **Ponytail-Style Swift Conciseness**: Replaces 10-line imperative loops and redundant wrappers with 1-line Swift standard library higher-order functions (`map`, `compactMap`, `Dictionary(grouping:by:)`, `sorted(using:)`) and high-level Apple APIs.
+| Feature | What PR Forge Does |
+| :--- | :--- |
+| **PR-Native Inputs** | Parses `## Template`, `## PRD` (`- [ ]` acceptance criteria), `## Figma` (URL/node-id/tokens), and `## Additional Skills` from any PR |
+| **Token Efficiency** | **Progressive Skill Loading** + **Symbol-Map Planning** + **Figma Vector Pruning** + **O(1) Rolling Iteration Ledger** |
+| **Verify & Reiterate Loop** | Runs `swift test` / `xcodebuild` / `pytest` / `npm test`, audits the `git diff` against every PRD checkbox, and loops until 100% complete |
+| **Ponytail Swift Discipline** | Enforces the "ladder of laziness" — replacing 10-line imperative loops & wrapper bloat with 1-line Swift stdlib & Apple APIs |
+| **Xcode 27 / SDK 27 Skills** | Built-in SwiftUI 27, UIKit Modernization, Liquid Glass, FoundationModels, SwiftData Inheritance, Swift 6.2 Concurrency, and more |
+| **Universal LLM Support** | Works with **Gemini**, **Claude**, **OpenAI**, **DeepSeek**, **OpenRouter**, **NVIDIA**, or local **Ollama** |
+
+---
+
+## Ponytail Swift: 10 Lines → 1 Line
+
+Instead of generating verbose loops and redundant service wrappers, PR Forge enforces senior-level Swift:
+
+```swift
+// ❌ Bloated imperative code (10+ lines)
+var activeByCategory: [Category: [Workout]] = [:]
+for item in workouts {
+    if item.isActive {
+        activeByCategory[item.category, default: []].append(item)
+    }
+}
+
+// ✅ Ponytail Swift generated by PR Forge (1 line)
+let activeByCategory = Dictionary(grouping: workouts.filter(\.isActive), by: \.category)
+```
+
+---
+
+## Built-In Xcode 27 & iOS Skill Matrix
+
+| Skill Module | Coverage |
+| :--- | :--- |
+| `ponytail-swift` | Ladder of laziness, `map`/`compactMap`/`Dictionary(grouping:by:)`, `KeyPathComparator`, `async let`, `@Observable` |
+| `swiftui-27` | `@State` macro migration rules, `@ContentBuilder`, `.reorderable()`, `swipeActionsContainer()`, `ToolbarOverflowMenu`, `alert(item:)`, `AsyncImage(request:)`, Liquid Glass `.glassEffect()`, `WebView`/`WebPage`, `AlarmKit` |
+| `uikit-modern` | `traitCollection.displayScale` + `registerForTraitChanges`, `view.bounds`, `SceneDelegate`, `safeAreaLayoutGuide`, `UIGlassEffect` / `UIGlassContainerEffect` |
+| `apple-frameworks` | `FoundationModels` (`LanguageModelSession`, `@Generable`), `SwiftData` class inheritance, Swift 6.2 concurrency, `InlineArray` & `Span`, `AppIntents`, `StoreKit`, `Chart3D`, `GeoToolbox`, `WidgetKit` / visionOS |
+| `pr-token-efficiency` | Symbol-map planning, minimal diffs, O(1) rolling ledger |
 
 ---
 
 ## Installation
 
-### 1. PyPI (`pip`)
-```bash
-pip install pr-forge-ai
-```
-
-### 2. Homebrew
+### 1. Homebrew (macOS / Linux)
 ```bash
 brew tap shubhransh-gupta/tap
 brew install pr-forge
 ```
 
-### 3. GitHub Marketplace Action
-Add `.github/workflows/pr-forge.yml` (or run `pr-forge init-pr-template`):
+### 2. PyPI (`pip`)
+```bash
+pip install pr-forge-ai
+```
+
+### 3. GitHub Marketplace Action (`.github/workflows/pr-forge.yml`)
+Run `pr-forge init-pr-template --repo .` or paste:
+
 ```yaml
+name: PR Forge Autonomous Implementation
+
 on:
+  pull_request:
+    types: [opened, synchronize, labeled]
   issue_comment:
     types: [created]
 
 jobs:
   forge:
-    if: github.event.issue.pull_request && contains(github.event.comment.body, '/forge')
+    if: |
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/forge')) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge'))
     runs-on: macos-latest
     permissions:
       contents: write
@@ -58,54 +105,45 @@ jobs:
           api-key: ${{ secrets.GEMINI_API_KEY }}
           figma-token: ${{ secrets.FIGMA_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          provider: gemini
+          max-iterations: '6'
+          auto-commit: 'true'
+          post-comment: 'true'
 ```
 
 ### 4. As an AI Agent Skill (`SKILL.md`)
-Copy `SKILL.md` and `pr_forge/skills/` into your agent's skills directory (Antigravity, Claude Code, Cursor, etc.).
+Install [SKILL.md](SKILL.md) + `pr_forge/skills/` into Antigravity, Claude Code, or Cursor.
 
 ---
 
-## Quick Start
+## CLI Quick Start
 
 ```bash
 export GEMINI_API_KEY="..."
 export FIGMA_TOKEN="..."   # optional, for live Figma node extraction
 
-# Inspect bundled Xcode 27 + Ponytail skills
+# Verify environment, Xcode 27 docs, and keys
+pr-forge doctor
+
+# List bundled Xcode 27 + Ponytail skills
 pr-forge skills
 
 # Bootstrap PR template + GitHub workflow in any repo
 pr-forge init-pr-template --repo .
 
-# Run against a local PR spec file
+# Implement from a local PR spec markdown file
 pr-forge run --repo . --pr-file pr_spec.md --max-iterations 6
 
-# Run directly against a live GitHub PR
-pr-forge pr 42 --gh-repo owner/ios-app --repo . --auto-commit --post-comment
+# Implement directly from a live GitHub PR
+pr-forge pr 1 --gh-repo shubhransh-gupta/xib-to-swiftui --repo . --auto-commit --post-comment
 ```
 
 ---
 
-## PR Format Example
-
-```markdown
-## Template
-- SwiftUI + @Observable, zero redundant service wrappers
-
-## PRD
-- [ ] Build a reorderable WorkoutGrid with Liquid Glass cards
-- [ ] Persist workouts in SwiftData using class inheritance
-- [ ] Add unit tests verifying sorting & grouping
-
-## Figma
-https://www.figma.com/design/ABC123/WorkoutApp?node-id=12-34
-
-## Additional Skills
-- ios-xcode27
-- ponytail-swift
-```
+## Example Showcase Built with PR Forge
+- **[XibToSwiftUI](https://github.com/shubhransh-gupta/xib-to-swiftui)** — Native macOS Xcode app that extracts uploaded `.zip` / `.xib` files and generates SwiftUI views head-to-head ([PR #1](https://github.com/shubhransh-gupta/xib-to-swiftui/pull/1)).
 
 ---
 
 ## License
-MIT
+MIT — Contributions, issues, and ⭐ stars are welcome!

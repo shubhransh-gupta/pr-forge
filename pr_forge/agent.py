@@ -5,6 +5,7 @@ Ponytail-style code optimization, and iterative verify-and-reiterate loop.
 
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any, Callable, Dict, List, Optional
@@ -314,6 +315,14 @@ class PRForgeAgent:
 
         if self.config.post_pr_comment and pr_context.repo_slug and pr_context.pr_number:
             post_pr_comment(pr_context.repo_slug, pr_context.pr_number, report, self.config.github_token)
+
+        step_summary = os.getenv("GITHUB_STEP_SUMMARY")
+        if step_summary:
+            try:
+                with open(step_summary, "a", encoding="utf-8") as fh:
+                    fh.write(report + "\n")
+            except OSError:
+                pass
 
         done_n, total_n = pr_context.completion_ratio()
         return ForgeResult(

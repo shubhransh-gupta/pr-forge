@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pr-forge-ai"
-version = "0.1.0"
+version = "0.2.0"
 description = "Token-efficient PR-to-Production autonomous agent with Xcode 27 iOS skills and Ponytail-style Swift optimization."
 readme = "README.md"
 authors = [{ name = "Shubhransh Gupta" }]
@@ -29,6 +29,8 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Code Generators",
     "Topic :: Software Development :: Build Tools",
 ]

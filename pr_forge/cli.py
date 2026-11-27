@@ -3,16 +3,19 @@ Command-line interface for PR Forge.
 """
 
 import argparse
+import os
 from pathlib import Path
+import shutil
 import sys
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from . import __version__
 from .agent import PRForgeAgent
 from .config import ForgeConfig
 from .pr_parser import fetch_github_pr, parse_pr_markdown
-from .skill_loader import list_builtin_skills
+from .skill_loader import XCODE_ADDITIONAL_DOCS_DIR, list_builtin_skills
 
 
 console = Console()
@@ -106,6 +109,19 @@ def _render_result(result) -> None:
     console.print(table)
 
 
+def _render_doctor() -> None:
+    tbl = Table(title=f"PR Forge v{__version__} Environment Doctor", border_style="cyan")
+    tbl.add_column("Check", style="cyan")
+    tbl.add_column("Status", style="white")
+    llm_keys = [k for k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY") if os.getenv(k)]
+    tbl.add_row("LLM API Key", ", ".join(llm_keys) if llm_keys else "[yellow]Not set[/yellow]")
+    tbl.add_row("FIGMA_TOKEN", "Set" if os.getenv("FIGMA_TOKEN") else "[dim]Optional (not set)[/dim]")
+    tbl.add_row("GitHub CLI (`gh`)", shutil.which("gh") or "[yellow]Not found[/yellow]")
+    tbl.add_row("Swift / Xcodebuild", f"swift={bool(shutil.which('swift'))}, xcodebuild={bool(shutil.which('xcodebuild'))}")
+    tbl.add_row("Xcode 27 Docs", "Detected" if XCODE_ADDITIONAL_DOCS_DIR.is_dir() else "[dim]Using bundled distilled skills[/dim]")
+    console.print(tbl)
+
+
 def _add_common_agent_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--repo", "-r", default=".", help="Target repository directory (default: .)")
     parser.add_argument("--provider", "-p", default=None, help="gemini, anthropic, openai, deepseek, openrouter, ollama")
@@ -127,6 +143,7 @@ def main() -> None:
         prog="pr-forge",
         description="PR Forge — Token-efficient PR-to-Production agent with Xcode 27 iOS & Ponytail Swift skills.",
     )
+    parser.add_argument("--version", action="version", version=f"pr-forge {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     run_p = sub.add_parser("run", help="Implement a PR specification from a markdown file or inline PRD")
@@ -141,11 +158,16 @@ def main() -> None:
     _add_common_agent_flags(pr_p)
 
     sub.add_parser("skills", help="List bundled Xcode 27 iOS, Ponytail Swift, and PR efficiency skills")
+    sub.add_parser("doctor", help="Check LLM keys, GitHub CLI, Figma token, and Xcode 27 availability")
 
     init_p = sub.add_parser("init-pr-template", help="Install PR template & GitHub Action workflow into a repo")
     init_p.add_argument("--repo", "-r", default=".", help="Target repository directory")
 
     args = parser.parse_args()
+
+    if args.command == "doctor":
+        _render_doctor()
+        return
 
     if args.command == "skills":
         tbl = Table(title="Bundled PR Forge Skills", border_style="cyan")

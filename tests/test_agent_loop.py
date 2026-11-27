@@ -19,7 +19,9 @@ class ScriptedLLM:
         return self.responses.pop(0)
 
 
-def test_agent_reiterates_until_tests_and_all_prd_requirements_pass(tmp_path: Path):
+def test_agent_reiterates_until_tests_and_all_prd_requirements_pass(tmp_path: Path, monkeypatch):
+    summary_file = tmp_path / "step_summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_file))
     # Create a real python repo with a failing requirement initially
     (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
     (tmp_path / "math_ops.py").write_text("def add(a, b):\n    return 0\n", encoding="utf-8")
@@ -91,3 +93,5 @@ def test_agent_reiterates_until_tests_and_all_prd_requirements_pass(tmp_path: Pa
     assert result.token_usage["calls"] == 5
     assert result.skill_tokens_saved > 0
     assert "Complete & Verified" in result.report_markdown
+    assert summary_file.is_file()
+    assert "Complete & Verified" in summary_file.read_text(encoding="utf-8")
