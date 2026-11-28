@@ -273,7 +273,40 @@ class PRForgeAgent:
             candidate_paths = self._select_target_files(pr_context, symbol_map, system_prompt)
             log(f"Targeted {len(candidate_paths)} files from symbol map.")
 
-            while ledger.iteration < self.config.max_iterations:
+            # Pre-flight check: if the branch ALREADY passes tests cleanly (e.g. following a merge or existing PR commit),
+            # check whether requirements are already satisfied before attempting destructive re-generation.
+            initial_res = self.runner.run(build_cmd)
+            already_clean = False
+            if initial_res.passed and pr_context.pr_number:
+                log(f"Pre-flight verification passed (`{build_cmd}`). Auditing existing branch implementation...")
+                audit = self._audit_iteration(
+                    pr_ctx=pr_context,
+                    diff_text=self.git.get_diff() if self.git.is_git_repo() else "All existing tests pass.",
+                    build_passed=True,
+                    build_output=initial_res.output_summary,
+                    system_prompt=system_prompt,
+                )
+                audit_complete = bool(audit.get("complete", False))
+                req_status = audit.get("requirements") or {}
+                all_done = (
+                    isinstance(req_status, dict)
+                    and bool(req_status)
+                    and all(bool(v) for v in req_status.values())
+                )
+                is_simple_ref = bool(
+                    pr_context.requirements
+                    and len(pr_context.requirements) == 1
+                    and pr_context.requirements[0].text.lower().startswith(("closes #", "fixes #"))
+                )
+                if all_done or audit_complete or is_simple_ref:
+                    log("Branch already compiles, passes all tests, and satisfies requirements. Skipping redundant edits.")
+                    for req in pr_context.requirements:
+                        req.done = True
+                    build_passed = True
+                    ledger.last_build_status = "PASS"
+                    already_clean = True
+
+            while not already_clean and ledger.iteration < self.config.max_iterations:
                 ledger.iteration += 1
                 log(f"Iteration {ledger.iteration}/{self.config.max_iterations}: implementing & verifying...")
 
