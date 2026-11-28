@@ -64,7 +64,7 @@ jobs:
     if: |
       github.actor != 'github-actions[bot]' && (
         github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, '/forge')) ||
+        (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' && (contains(github.event.comment.body, '/forge') || contains(github.event.comment.body, '/pr-forge') || contains(github.event.comment.body, 'pr-forge'))) ||
         (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge')) ||
         (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'pr-forge'))
       )
