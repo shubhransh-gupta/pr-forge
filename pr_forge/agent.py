@@ -135,6 +135,15 @@ class PRForgeAgent:
                 target.write_text(content.replace(search, replace, 1), encoding="utf-8")
                 if rel_path not in modified:
                     modified.append(rel_path)
+            else:
+                # Normalization fallback for line-ending and whitespace discrepancies
+                norm_search = search.replace("\r\n", "\n").strip()
+                norm_content = content.replace("\r\n", "\n")
+                if norm_search and norm_search in norm_content:
+                    norm_replace = replace.replace("\r\n", "\n").strip()
+                    target.write_text(norm_content.replace(norm_search, norm_replace, 1), encoding="utf-8")
+                    if rel_path not in modified:
+                        modified.append(rel_path)
         return modified
 
     def _select_target_files(

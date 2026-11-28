@@ -110,6 +110,14 @@ def open_pull_request(
     )
     if res.returncode == 0 and res.stdout.strip():
         return res.stdout.strip()
+
+    # If a PR for this branch already exists, return its URL gracefully
+    import re
+    combined_output = f"{res.stdout}\n{res.stderr}"
+    existing_match = re.search(r"https://github\.com/[^\s]+/pull/\d+", combined_output)
+    if existing_match:
+        return existing_match.group(0)
+
     if err_msg or res.stderr:
         print(f"[PR Forge] Note: PR creation info: {err_msg} | {res.stderr.strip()}", file=sys.stderr)
     return None

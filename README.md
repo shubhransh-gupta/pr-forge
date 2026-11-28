@@ -4,86 +4,58 @@
 
 <h1 align="center">PR Forge (<code>pr-forge-ai</code>)</h1>
 
-[![GitHub Release](https://img.shields.io/github/v/release/shubhransh-gupta/pr-forge?style=for-the-badge&color=38bdf8)](https://github.com/shubhransh-gupta/pr-forge/releases)
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-PR%20Forge%20%40v1-818cf8?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/shubhransh-gupta/pr-forge)
-[![PyPI](https://img.shields.io/pypi/v/pr-forge-ai?style=for-the-badge&color=3775A9&logo=pypi&logoColor=white)](https://pypi.org/project/pr-forge-ai/)
-[![Homebrew](https://img.shields.io/badge/Homebrew-shubhransh--gupta%2Ftap-FBB040?style=for-the-badge&logo=homebrew&logoColor=black)](https://github.com/shubhransh-gupta/homebrew-tap)
-[![Xcode 27](https://img.shields.io/badge/Xcode%2027-SwiftUI%20%2B%20UIKit-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://developer.apple.com)
-[![GitHub Stars](https://img.shields.io/github/stars/shubhransh-gupta/pr-forge?style=for-the-badge&color=30d158)](https://github.com/shubhransh-gupta/pr-forge/stargazers)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
-
-**Token-efficient PR-to-Production autonomous agent** built for **iOS / Swift (Xcode 27)** and multi-language repositories — combining **PR Templates + PRDs + Figma + Custom Skills**, **Zero-Bloat 1-line Swift optimization**, and a **self-auditing verify-and-reiterate loop**.
-
 <p align="center">
-  <img src="assets/demo.svg" alt="PR Forge Live Terminal & Zero-Bloat Swift Demo" width="100%" />
+  <strong>Autonomous PR-to-Code Agent & GitHub Marketplace Action</strong><br />
+  Turn any GitHub Issue into a verified, tested Pull Request in minutes — zero manual boilerplate.
 </p>
 
-> If PR Forge saves you tokens or ships cleaner SwiftUI/UIKit PRs, please consider giving it a **Star** — it helps more iOS engineers discover it!
+<p align="center">
+  <a href="https://github.com/shubhransh-gupta/pr-forge/releases"><img src="https://img.shields.io/github/v/release/shubhransh-gupta/pr-forge?style=for-the-badge&color=38bdf8" alt="GitHub Release" /></a>
+  <a href="https://github.com/shubhransh-gupta/pr-forge"><img src="https://img.shields.io/badge/Marketplace-PR%20Forge%20%40v1-818cf8?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Marketplace" /></a>
+  <a href="https://pypi.org/project/pr-forge-ai/"><img src="https://img.shields.io/pypi/v/pr-forge-ai?style=for-the-badge&color=3775A9&logo=pypi&logoColor=white" alt="PyPI" /></a>
+  <a href="https://github.com/shubhransh-gupta/homebrew-tap"><img src="https://img.shields.io/badge/Homebrew-shubhransh--gupta%2Ftap-FBB040?style=for-the-badge&logo=homebrew&logoColor=black" alt="Homebrew" /></a>
+  <a href="https://developer.apple.com"><img src="https://img.shields.io/badge/Xcode%2027-SwiftUI%20%2B%20UIKit-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Xcode 27" /></a>
+  <a href="https://github.com/shubhransh-gupta/pr-forge/stargazers"><img src="https://img.shields.io/github/stars/shubhransh-gupta/pr-forge?style=for-the-badge&color=30d158" alt="GitHub Stars" /></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge" alt="License: MIT" /></a>
+</p>
 
 ---
 
-## Why iOS & Full-Stack Teams Use PR Forge
+## ⚡ 3-Minute Quick Setup (GitHub Marketplace)
 
-| Feature | What PR Forge Does |
-| :--- | :--- |
-| **PR-Native Inputs** | Parses `## Template`, `## PRD` (`- [ ]` acceptance criteria), `## Figma` (URL/node-id/tokens), and `## Additional Skills` from any PR |
-| **Token Efficiency** | **Progressive Skill Loading** + **Symbol-Map Planning** + **Figma Vector Pruning** + **O(1) Rolling Iteration Ledger** |
-| **Verify & Reiterate Loop** | Runs `swift test` / `xcodebuild` / `pytest` / `npm test`, audits the `git diff` against every PRD checkbox, and loops until 100% complete |
-| **Zero-Bloat Swift** | Replaces 10-line imperative loops & wrapper bloat with 1-line Swift stdlib higher-order functions & high-level Apple APIs |
-| **Xcode 27 / SDK 27 Skills** | Built-in SwiftUI 27, UIKit Modernization, Liquid Glass, FoundationModels, SwiftData Inheritance, Swift 6.2 Concurrency, and more |
-| **Universal LLM Support** | Works with **Gemini**, **Claude**, **OpenAI**, **DeepSeek**, **OpenRouter**, **NVIDIA**, or local **Ollama** |
+Add PR Forge to any repository in 3 simple steps:
 
----
+### Step 1: Add Your LLM API Key (Where to keep keys)
+PR Forge needs an external LLM to generate code. You can use **Gemini (free tier available)**, Anthropic, OpenAI, or DeepSeek:
 
-## Zero-Bloat Swift: 10 Lines → 1 Line
+1. In your GitHub repository, navigate to:  
+   👉 **Settings → Secrets and variables → Actions**
+2. Click **New repository secret**.
+3. Set **Name** to one of the following (auto-detected):
+   - `GEMINI_API_KEY` *(Recommended — free key at [Google AI Studio](https://aistudio.google.com/))*
+   - `ANTHROPIC_API_KEY` *(Claude 3.7 / 4)*
+   - `OPENAI_API_KEY` *(GPT-4o)*
+   - `DEEPSEEK_API_KEY` *(DeepSeek-V3 / R1)*
+   - `OPENROUTER_API_KEY`
+4. *(Optional)* Add `FIGMA_TOKEN` if your issues link to Figma designs for automatic UI node extraction.
 
-Instead of generating verbose loops and redundant service wrappers, PR Forge writes idiomatic, senior-level Swift:
-
-```swift
-// ❌ Bloated imperative code (10+ lines)
-var activeByCategory: [Category: [Workout]] = [:]
-for item in workouts {
-    if item.isActive {
-        activeByCategory[item.category, default: []].append(item)
-    }
-}
-
-// ✅ Concise Swift generated by PR Forge (1 line)
-let activeByCategory = Dictionary(grouping: workouts.filter(\.isActive), by: \.category)
-```
+> 🔒 **Security Note:** Secrets are encrypted by GitHub and never exposed in logs, commits, or PR comments.
 
 ---
 
-## Built-In Xcode 27 & iOS Skill Matrix
+### Step 2: Allow GitHub Actions to Create PRs
+By default, GitHub blocks `GITHUB_TOKEN` from creating Pull Requests until enabled:
 
-| Skill Module | Coverage |
-| :--- | :--- |
-| `swift-concise` | Zero-bloat decision ladder, `map`/`compactMap`/`Dictionary(grouping:by:)`, `KeyPathComparator`, `async let`, `@Observable` |
-| `swiftui-27` | `@State` macro migration rules, `@ContentBuilder`, `.reorderable()`, `swipeActionsContainer()`, `ToolbarOverflowMenu`, `alert(item:)`, `AsyncImage(request:)`, Liquid Glass `.glassEffect()`, `WebView`/`WebPage`, `AlarmKit` |
-| `uikit-modern` | `traitCollection.displayScale` + `registerForTraitChanges`, `view.bounds`, `SceneDelegate`, `safeAreaLayoutGuide`, `UIGlassEffect` / `UIGlassContainerEffect` |
-| `apple-frameworks` | `FoundationModels` (`LanguageModelSession`, `@Generable`), `SwiftData` class inheritance, Swift 6.2 concurrency, `InlineArray` & `Span`, `AppIntents`, `StoreKit`, `Chart3D`, `GeoToolbox`, `WidgetKit` / visionOS |
-| `pr-token-efficiency` | Symbol-map planning, minimal diffs, O(1) rolling ledger |
+1. In your repository, go to:  
+   👉 **Settings → Actions → General**
+2. Scroll down to **Workflow permissions**.
+3. Select ☑️ **"Allow GitHub Actions to create and approve pull requests"**.
+4. Click **Save**.
 
 ---
 
-## Installation
-
-### 1. Homebrew (macOS / Linux)
-```bash
-brew tap shubhransh-gupta/tap
-brew install pr-forge
-```
-
-### 2. PyPI (`pip`)
-```bash
-pip install pr-forge-ai
-```
-
-### 3. GitHub Marketplace Action (Zero User Commits Required)
-Run `pr-forge init-pr-template --repo .` or drop this workflow into `.github/workflows/pr-forge.yml`. Users only provide their external API key as a repository secret (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.) and PR Forge executes **all development, tests, commits, and PR pushes inside GitHub Actions**:
-
-- **Zero-Commit Issue-to-PR**: Open a GitHub Issue with `## Template`, `## PRD`, `## Figma`, and `## Additional Skills` (label `pr-forge` or comment `/forge`) — PR Forge creates a branch, builds the solution, runs tests, commits, pushes, and opens the PR automatically.
-- **PR-to-Code**: Open a PR or comment `/forge` on a PR — PR Forge implements and pushes commits directly to the PR branch via `github-actions[bot]`.
+### Step 3: Add the Workflow File
+Create `.github/workflows/pr-forge.yml` in your repository:
 
 ```yaml
 name: PR Forge Autonomous Implementation
@@ -96,6 +68,10 @@ on:
   issue_comment:
     types: [created]
 
+concurrency:
+  group: pr-forge-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   forge:
     if: |
@@ -104,18 +80,21 @@ jobs:
         (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge')) ||
         (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'pr-forge'))
       )
-    runs-on: macos-latest
+    runs-on: macos-latest   # or ubuntu-latest for Python/Node/Go/Rust
     permissions:
       contents: write
       pull-requests: write
       issues: write
+
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: shubhransh-gupta/pr-forge@v1
+
+      - name: Run PR Forge Bot
+        uses: shubhransh-gupta/pr-forge@v1
         with:
-          api-key: ${{ secrets.GEMINI_API_KEY }}
+          api-key: ${{ secrets.GEMINI_API_KEY || secrets.ANTHROPIC_API_KEY || secrets.OPENAI_API_KEY || secrets.DEEPSEEK_API_KEY }}
           figma-token: ${{ secrets.FIGMA_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           max-iterations: '6'
@@ -151,7 +130,6 @@ jobs:
           actor = os.environ.get("ACTOR", "")
 
           linked = set()
-          # 1. GraphQL
           owner, rname = repo.split("/") if "/" in repo else ("", "")
           if owner and rname and pr_number:
               q = f'query {{ repository(owner: "{owner}", name: "{rname}") {{ pullRequest(number: {pr_number}) {{ closingIssuesReferences(first: 20) {{ nodes {{ number }} }} }} }} }}'
@@ -159,10 +137,8 @@ jobs:
               if res.returncode == 0:
                   for n in json.loads(res.stdout).get("data", {}).get("repository", {}).get("pullRequest", {}).get("closingIssuesReferences", {}).get("nodes", []):
                       if "number" in n: linked.add(int(n["number"]))
-          # 2. Regex
           for m in re.findall(r'(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https?://github\.com/[^/\s]+/[^/\s]+/issues/|#)?(\d+)', pr_body, re.I):
               linked.add(int(m))
-          # 3. Branch
           bm = re.search(r'issue-(\d+)', head_ref)
           if bm: linked.add(int(bm.group(1)))
 
@@ -181,39 +157,93 @@ jobs:
           EOF
 ```
 
-### 4. As an AI Agent Skill (`SKILL.md`)
-Install [SKILL.md](SKILL.md) + `pr_forge/skills/` into Antigravity, Claude Code, or Cursor.
+---
+
+### Step 4: How to Trigger PR Forge
+Open any GitHub Issue or Pull Request and:
+- Type a comment containing **`/forge`** or **`/pr-forge`**
+- OR add the label **`pr-forge`**
+
+**What happens automatically:**
+1. PR Forge reads your issue / PR acceptance criteria (`- [ ]` items or description).
+2. Creates a branch (`forge/issue-<num>`).
+3. Writes the code using progressive skills & symbol mapping.
+4. Executes your test suite (`swift test`, `xcodebuild`, `pytest`, `npm test`, `cargo test`, `go test`).
+5. Loops until all tests pass and all PRD criteria are satisfied.
+6. Opens a Pull Request titled `feat: ...` linking `Closes #<num>`.
+7. When you merge the PR, PR Forge automatically marks the issue resolved with a completion comment!
 
 ---
 
-## CLI Quick Start
+## 🛡️ Built-in Resilience: Why PR Forge Won't Fail
 
-```bash
-export GEMINI_API_KEY="..."
-export FIGMA_TOKEN="..."   # optional, for live Figma node extraction
+| Common Failure Mode | How PR Forge Protects You |
+| :--- | :--- |
+| **Missing API Key** | Automatically detects missing secret and comments on your issue with a step-by-step guide instead of crashing. |
+| **PR Permissions Disabled** | If GitHub blocks PR creation, PR Forge preserves the pushed code on `forge/issue-<num>` and comments with exact 10-second instructions to toggle the permission. |
+| **Existing Branch / Duplicate Runs** | Detects existing PRs gracefully without throwing GraphQL errors; concurrency groups cancel stale runs cleanly. |
+| **Already-Passing Branches** | Pre-flight test check detects if a PR branch already compiles and passes tests, preventing destructive rewrites. |
+| **Model Outages & Rate Limits** | Automatically falls back through multiple models (e.g. `gemini-3-flash-preview` → `gemini-3.1-flash-lite` → `gemini-3.1-pro-preview`) with exponential backoff on 429/503. |
+| **Empty or Multi-Language Repos** | Dynamically auto-detects SwiftPM, Xcode, Python, Node, Rust, and Go test runners — or handles initial scaffold creation gracefully. |
 
-# Verify environment, Xcode 27 docs, and keys
-pr-forge doctor
+---
 
-# List bundled Xcode 27 + Zero-Bloat Swift skills
-pr-forge skills
+## 🍎 Zero-Bloat Swift: 10 Lines → 1 Line
 
-# Bootstrap PR template + GitHub workflow in any repo
-pr-forge init-pr-template --repo .
+Most AI coding assistants generate 40 lines of imperative boilerplate. PR Forge enforces concise, senior-level Swift idioms:
 
-# Implement from a local PR spec markdown file
-pr-forge run --repo . --pr-file pr_spec.md --max-iterations 6
+```swift
+// ❌ Bloated imperative boilerplate (10+ lines)
+var activeByCategory: [Category: [Workout]] = [:]
+for item in workouts {
+    if item.isActive {
+        activeByCategory[item.category, default: []].append(item)
+    }
+}
 
-# Implement directly from a live GitHub PR
-pr-forge pr 2 --gh-repo shubhransh-gupta/spreading-aroma --repo . --auto-commit --post-comment
+// ✅ Concise Swift generated by PR Forge (1 line)
+let activeByCategory = Dictionary(grouping: workouts.filter(\.isActive), by: \.category)
 ```
 
 ---
 
-## Example Showcase Built with PR Forge
-- **[Spreading Aroma](https://github.com/shubhransh-gupta/spreading-aroma)** — Native macOS Xcode app that transforms uploaded `.zip` / `.xib` files head-to-head into SwiftUI ([PR #1](https://github.com/shubhransh-gupta/spreading-aroma/pull/1)).
+## 🛠️ CLI & Alternative Installations
+
+### 1. Homebrew (macOS & Linux)
+```bash
+brew tap shubhransh-gupta/tap
+brew install pr-forge
+```
+
+### 2. PyPI (`pip`)
+```bash
+pip install pr-forge-ai
+```
+
+### 3. CLI Usage
+```bash
+export GEMINI_API_KEY="your-key"
+
+# Check environment health
+pr-forge doctor
+
+# Implement from a live GitHub Issue directly
+pr-forge issue 6 --gh-repo owner/repo --open-pr --auto-commit
+
+# Implement from a live GitHub Pull Request
+pr-forge pr 12 --gh-repo owner/repo --auto-commit --post-comment
+```
+
+---
+
+## 🌟 Real-World Proof & Showcase
+
+PR Forge has built and shipped real production features in [Spreading Aroma](https://github.com/shubhransh-gupta/spreading-aroma) (a native macOS Swift app):
+- **[Issue #6](https://github.com/shubhransh-gupta/spreading-aroma/issues/6) → [PR #12](https://github.com/shubhransh-gupta/spreading-aroma/pull/12):** Autonomously implemented the node statistics counter and unit tests.
+- **[Issue #3](https://github.com/shubhransh-gupta/spreading-aroma/issues/3) → [PR #11](https://github.com/shubhransh-gupta/spreading-aroma/pull/11):** Implemented the SwiftUI code optimizer and toolbar integration.
+- **Auto-Close Proof:** Both issues closed automatically with branded verification comments on merge.
 
 ---
 
 ## License
-MIT — Contributions, issues, and ⭐ stars are welcome!
+MIT © [Shubhransh Gupta](https://github.com/shubhransh-gupta). Contributions, issues, and ⭐ stars are always welcome!

@@ -137,6 +137,33 @@ runs:
         if [ -n "${{ inputs.test-command }}" ]; then
           ARGS+=(--test-cmd "${{ inputs.test-command }}")
         fi
+        if [ -z "$LLM_INPUT_KEY" ]; then
+          echo "::warning::No LLM API key provided. PR Forge is running in verify-only mode. Add GEMINI_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY in Repository Settings -> Secrets and variables -> Actions."
+          if [ "$IS_ISSUE" = "true" ] && [ -n "$ITEM_NUM" ]; then
+            gh issue comment "$ITEM_NUM" --repo "${{ github.repository }}" --body "<!-- pr-forge-bot -->
+<p><img src=\"https://raw.githubusercontent.com/shubhransh-gupta/pr-forge/main/assets/pr-forge-icon.svg\" width=\"36\" height=\"36\" align=\"left\" alt=\"PR Forge Bot\" /></p>
+
+### 🤖 PR Forge Bot
+<sub>Autonomous PR-to-Code Agent • Xcode 27 & Zero-Bloat Swift</sub>
+
+---
+
+⚠️ **LLM API Key Not Found**
+
+PR Forge detected your request, but no LLM API key was found in repository secrets.
+
+👉 **To set up your API key:**
+1. Go to **Settings → Secrets and variables → Actions**
+2. Click **New repository secret**
+3. Name: **\`GEMINI_API_KEY\`** (free key at [aistudio.google.com](https://aistudio.google.com/)), **\`ANTHROPIC_API_KEY\`**, or **\`OPENAI_API_KEY\`**
+4. Paste your key and click **Add secret**
+5. Comment \`/forge\` on this issue to start autonomous implementation!
+
+---
+<sub>⚡ Automated response from **PR Forge Bot** • [Install PR Forge](https://github.com/shubhransh-gupta/pr-forge) from GitHub Marketplace</sub>" || true
+          fi
+        fi
+
         if [ "${{ inputs.verify-only }}" = "true" ] || [ -z "$LLM_INPUT_KEY" ]; then
           ARGS+=(--verify-only)
         elif [ "${{ inputs.auto-commit }}" = "true" ]; then
@@ -160,6 +187,31 @@ runs:
           BRANCH_NAME="forge/issue-$ITEM_NUM"
           if git show-ref --verify --quiet "refs/heads/$BRANCH_NAME" || [ "$(git branch --show-current)" = "$BRANCH_NAME" ]; then
             git push "https://x-access-token:${{ inputs.github-token }}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH_NAME" || true
-            gh pr create --repo "${{ github.repository }}" --head "$BRANCH_NAME" --base "$BASE_BRANCH" --title "feat(pr-forge): implement Issue #$ITEM_NUM" --body "Closes #$ITEM_NUM" || true
+            PR_OUT=$(gh pr create --repo "${{ github.repository }}" --head "$BRANCH_NAME" --base "$BASE_BRANCH" --title "feat(pr-forge): implement Issue #$ITEM_NUM" --body "Closes #$ITEM_NUM" 2>&1 || true)
+            echo "PR Create Output: $PR_OUT"
+            if echo "$PR_OUT" | grep -qi "not permitted to create or approve pull requests"; then
+              gh issue comment "$ITEM_NUM" --repo "${{ github.repository }}" --body "<!-- pr-forge-bot -->
+<p><img src=\"https://raw.githubusercontent.com/shubhransh-gupta/pr-forge/main/assets/pr-forge-icon.svg\" width=\"36\" height=\"36\" align=\"left\" alt=\"PR Forge Bot\" /></p>
+
+### 🤖 PR Forge Bot
+<sub>Autonomous PR-to-Code Agent • Xcode 27 & Zero-Bloat Swift</sub>
+
+---
+
+⚠️ **GitHub Permission Setup Required**
+
+PR Forge implemented your issue and pushed verified code to branch \`$BRANCH_NAME\`, but GitHub blocked automatic Pull Request creation.
+
+👉 **To enable automatic PRs in this repo:**
+1. Go to **Settings → Actions → General**
+2. Scroll down to **Workflow permissions**
+3. Select ☑️ **\"Allow GitHub Actions to create and approve pull requests\"**
+4. Click **Save**
+
+*(Once enabled, future \`/forge\` triggers will open PRs automatically! You can also manually open a PR from \`$BRANCH_NAME\` right now).*
+
+---
+<sub>⚡ Automated response from **PR Forge Bot** • [Install PR Forge](https://github.com/shubhransh-gupta/pr-forge) from GitHub Marketplace</sub>" || true
+            fi
           fi
         fi

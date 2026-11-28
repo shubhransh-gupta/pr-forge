@@ -66,6 +66,12 @@ _SECTION_ALIASES: Dict[str, str] = {
     "acceptance criteria": "prd",
     "spec": "prd",
     "specification": "prd",
+    "what to build": "prd",
+    "goal": "prd",
+    "feature": "prd",
+    "task": "prd",
+    "description": "prd",
+    "issue": "prd",
     "figma": "figma",
     "design": "figma",
     "ui spec": "figma",
@@ -146,7 +152,9 @@ def _extract_requirements(prd_text: str, full_body: str) -> List[RequirementItem
                     items.append(RequirementItem(id=f"REQ-{len(items) + 1}", text=text, done=False))
 
     if not items and source.strip():
-        items.append(RequirementItem(id="REQ-1", text=source.strip().splitlines()[0][:240], done=False))
+        first_chunk = re.split(r"(?<=[.!?])\s+", source.strip())[0]
+        summary_text = first_chunk[:280].strip() or source.strip()[:280]
+        items.append(RequirementItem(id="REQ-1", text=summary_text, done=False))
     return items
 
 
