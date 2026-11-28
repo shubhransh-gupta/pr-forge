@@ -55,6 +55,10 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: pr-forge-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   forge:
     if: |

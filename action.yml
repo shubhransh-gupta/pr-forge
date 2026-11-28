@@ -111,6 +111,7 @@ runs:
         LLM_INPUT_KEY: ${{ inputs.api-key }}
         FIGMA_TOKEN: ${{ inputs.figma-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        GH_TOKEN: ${{ inputs.github-token }}
       run: |
         ITEM_NUM="${{ steps.ctx.outputs.item_num }}"
         IS_ISSUE="${{ steps.ctx.outputs.is_issue }}"
@@ -153,4 +154,12 @@ runs:
             git commit -m "feat(pr-forge): implement PR #$ITEM_NUM"
           fi
           git push "https://x-access-token:${{ inputs.github-token }}@github.com/${{ github.repository }}.git" "HEAD:$HEAD_REF"
+        fi
+
+        if [ "$IS_ISSUE" = "true" ] && [ "${{ inputs.auto-commit }}" = "true" ] && [ -n "$LLM_INPUT_KEY" ] && [ "${{ inputs.verify-only }}" != "true" ]; then
+          BRANCH_NAME="forge/issue-$ITEM_NUM"
+          if git show-ref --verify --quiet "refs/heads/$BRANCH_NAME" || [ "$(git branch --show-current)" = "$BRANCH_NAME" ]; then
+            git push "https://x-access-token:${{ inputs.github-token }}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH_NAME" || true
+            gh pr create --repo "${{ github.repository }}" --head "$BRANCH_NAME" --base "$BASE_BRANCH" --title "feat(pr-forge): implement Issue #$ITEM_NUM" --body "Closes #$ITEM_NUM" || true
+          fi
         fi

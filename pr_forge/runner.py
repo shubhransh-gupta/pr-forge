@@ -18,6 +18,29 @@ class BuildTestResult:
     output_summary: str
 
 
+def _compact_error_summary(combined_output: str, max_lines: int = 40) -> str:
+    """Drop giant compiler command lines and stale warnings so real errors stay in token budget."""
+    if not combined_output:
+        return "No output"
+    kept = []
+    skip_next_cmd = False
+    for line in combined_output.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("warning: Stale file "):
+            continue
+        if stripped.startswith("Failed frontend command:"):
+            skip_next_cmd = True
+            continue
+        if skip_next_cmd:
+            skip_next_cmd = False
+            if len(stripped) > 220 or "-frontend" in stripped:
+                continue
+        if len(line) > 350 and ("-frontend" in line or "-I/" in line or "-F/" in line):
+            continue
+        kept.append(line)
+    return "\n".join((kept or combined_output.splitlines())[-max_lines:])
+
+
 class BuildTestRunner:
     """Detects and executes build/test verification for Swift/Xcode and multi-language repos."""
 
@@ -95,7 +118,7 @@ class BuildTestRunner:
                 env=env,
             )
             combined = (res.stdout + "\n" + res.stderr).strip()
-            tail = "\n".join(combined.splitlines()[-35:]) if combined else "No output"
+            tail = _compact_error_summary(combined, max_lines=40)
             return BuildTestResult(
                 command=cmd_str,
                 passed=(res.returncode == 0),

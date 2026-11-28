@@ -75,27 +75,44 @@ def open_pull_request(
     github_token: Optional[str] = None,
 ) -> Optional[str]:
     """Open (or reuse existing) Pull Request from a forged branch and return its HTML URL."""
-    token = github_token or os.getenv("GITHUB_TOKEN")
+    import sys
+    token = github_token or os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    err_msg = ""
     if token:
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
+            "User-Agent": "PR-Forge-Bot",
         }
-        resp = requests.post(
-            f"https://api.github.com/repos/{repo_slug}/pulls",
-            headers=headers,
-            json={"title": title, "head": head_branch, "base": base_branch, "body": body},
-            timeout=20,
-        )
-        if resp.ok:
-            return resp.json().get("html_url")
+        try:
+            resp = requests.post(
+                f"https://api.github.com/repos/{repo_slug}/pulls",
+                headers=headers,
+                json={"title": title, "head": head_branch, "base": base_branch, "body": body},
+                timeout=20,
+            )
+            if resp.ok:
+                return resp.json().get("html_url")
+            err_msg = f"HTTP {resp.status_code}: {resp.text}"
+        except Exception as exc:
+            err_msg = str(exc)
+
+    env = os.environ.copy()
+    if token:
+        env["GH_TOKEN"] = token
+        env["GITHUB_TOKEN"] = token
     res = subprocess.run(
         ["gh", "pr", "create", "--repo", repo_slug, "--head", head_branch, "--base", base_branch, "--title", title, "--body", body],
         capture_output=True,
         text=True,
         timeout=20,
+        env=env,
     )
-    return res.stdout.strip() if res.returncode == 0 else None
+    if res.returncode == 0 and res.stdout.strip():
+        return res.stdout.strip()
+    if err_msg or res.stderr:
+        print(f"[PR Forge] Note: PR creation info: {err_msg} | {res.stderr.strip()}", file=sys.stderr)
+    return None
 
 
 def format_pr_bot_comment(body_markdown: str) -> str:

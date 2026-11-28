@@ -43,9 +43,9 @@ class ForgeResult:
 
 
 def _extract_json_object(text: str) -> Dict[str, Any]:
-    """Extract the first valid JSON object from an LLM response (fenced or raw)."""
-    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    candidates = [fenced.group(1)] if fenced else []
+    """Extract the first valid JSON object from an LLM response (fenced, raw, or scan)."""
+    fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    candidates = list(fenced)
     raw_match = re.search(r"\{.*\}", text, re.DOTALL)
     if raw_match:
         candidates.append(raw_match.group(0))
@@ -56,6 +56,15 @@ def _extract_json_object(text: str) -> Dict[str, Any]:
                 return parsed
         except json.JSONDecodeError:
             continue
+    decoder = json.JSONDecoder()
+    for idx, ch in enumerate(text):
+        if ch == "{":
+            try:
+                parsed, _ = decoder.raw_decode(text[idx:])
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                continue
     return {}
 
 
@@ -101,6 +110,32 @@ class PRForgeAgent:
             target.write_text(content, encoding="utf-8")
             written.append(rel_path)
         return written
+
+    def _safe_apply_patches(self, patches: List[Dict[str, Any]]) -> List[str]:
+        """Apply targeted search-and-replace edits to existing files safely."""
+        modified: List[str] = []
+        root = self.repo_dir.resolve()
+        for patch in patches:
+            if not isinstance(patch, dict):
+                continue
+            rel_path = patch.get("path")
+            search = patch.get("search")
+            replace = patch.get("replace")
+            if not all(isinstance(v, str) for v in (rel_path, search, replace)) or not search:
+                continue
+            target = (root / rel_path).resolve()
+            try:
+                target.relative_to(root)
+            except ValueError:
+                continue
+            if not target.is_file():
+                continue
+            content = target.read_text(encoding="utf-8", errors="ignore")
+            if search in content:
+                target.write_text(content.replace(search, replace, 1), encoding="utf-8")
+                if rel_path not in modified:
+                    modified.append(rel_path)
+        return modified
 
     def _select_target_files(
         self,
@@ -246,11 +281,14 @@ class PRForgeAgent:
                 file_contents = read_targeted_files(self.repo_dir, files_to_read)
 
                 impl_prompt = (
-                    "Implement or refine the solution for this PR. Only output files you create or modify.\n"
+                    "Implement or refine the solution for this PR using minimal tokens.\n"
+                    "PREFER `patches` (exact search/replace) for existing files so untouched helpers stay intact; "
+                    "use `files` only for brand-new files or when replacing a small file completely.\n"
                     "Return ONLY valid JSON matching:\n"
                     "{\n"
                     '  "summary": "short 1-line summary",\n'
-                    '  "files": {"relative/path.ext": "complete file content"}\n'
+                    '  "patches": [{"path": "relative/path.ext", "search": "exact existing snippet", "replace": "replacement snippet"}],\n'
+                    '  "files": {"new/file.ext": "complete file content"}\n'
                     "}\n\n"
                     f"PR Title: {pr_context.title}\n"
                     f"Template / Architecture:\n{pr_context.template or '(none)'}\n\n"
@@ -262,9 +300,16 @@ class PRForgeAgent:
                 )
                 raw_impl = self.llm.generate(impl_prompt, system_instruction=system_prompt)
                 parsed_impl = _extract_json_object(raw_impl)
+                patch_list = parsed_impl.get("patches") or []
                 file_updates = parsed_impl.get("files") or {}
+                written: List[str] = []
+                if isinstance(patch_list, list) and patch_list:
+                    written.extend(self._safe_apply_patches(patch_list))
                 if isinstance(file_updates, dict) and file_updates:
-                    written = self._safe_write_files(file_updates)
+                    for w in self._safe_write_files(file_updates):
+                        if w not in written:
+                            written.append(w)
+                if written:
                     ledger.touched_files.update(written)
                     log(f"Updated {len(written)} file(s): {', '.join(written)}")
                 else:
