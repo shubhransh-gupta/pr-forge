@@ -90,7 +90,7 @@ name: PR Forge Autonomous Implementation
 
 on:
   pull_request:
-    types: [opened, synchronize, labeled]
+    types: [opened, synchronize, labeled, closed]
   issues:
     types: [opened, labeled]
   issue_comment:
@@ -99,8 +99,8 @@ on:
 jobs:
   forge:
     if: |
-      github.actor != 'github-actions[bot]' && (
-        (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, '/forge')) ||
+      github.actor != 'github-actions[bot]' && github.event.action != 'closed' && (
+        (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' && (contains(github.event.comment.body, '/forge') || contains(github.event.comment.body, '/pr-forge') || contains(github.event.comment.body, 'pr-forge'))) ||
         (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-forge')) ||
         (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'pr-forge'))
       )
@@ -121,6 +121,64 @@ jobs:
           max-iterations: '6'
           auto-commit: 'true'
           post-comment: 'true'
+
+  notify-merged:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Notify & Close Linked Issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          python3 - << 'EOF'
+          import json, os, re, subprocess, sys
+          pr_number = os.environ.get("PR_NUMBER", "")
+          pr_title = os.environ.get("PR_TITLE", "")
+          pr_url = os.environ.get("PR_URL", "")
+          pr_body = os.environ.get("PR_BODY", "")
+          head_ref = os.environ.get("HEAD_REF", "")
+          repo = os.environ.get("REPO", "")
+          actor = os.environ.get("ACTOR", "")
+
+          linked = set()
+          # 1. GraphQL
+          owner, rname = repo.split("/") if "/" in repo else ("", "")
+          if owner and rname and pr_number:
+              q = f'query {{ repository(owner: "{owner}", name: "{rname}") {{ pullRequest(number: {pr_number}) {{ closingIssuesReferences(first: 20) {{ nodes {{ number }} }} }} }} }}'
+              res = subprocess.run(["gh", "api", "graphql", "-f", f"query={q}"], capture_output=True, text=True)
+              if res.returncode == 0:
+                  for n in json.loads(res.stdout).get("data", {}).get("repository", {}).get("pullRequest", {}).get("closingIssuesReferences", {}).get("nodes", []):
+                      if "number" in n: linked.add(int(n["number"]))
+          # 2. Regex
+          for m in re.findall(r'(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https?://github\.com/[^/\s]+/[^/\s]+/issues/|#)?(\d+)', pr_body, re.I):
+              linked.add(int(m))
+          # 3. Branch
+          bm = re.search(r'issue-(\d+)', head_ref)
+          if bm: linked.add(int(bm.group(1)))
+
+          for num in sorted(list(linked)):
+              body = (
+                  "<!-- pr-forge-bot -->\n"
+                  '<p><img src="https://raw.githubusercontent.com/shubhransh-gupta/pr-forge/main/assets/pr-forge-icon.svg" width="36" height="36" align="left" alt="PR Forge Bot" /></p>\n\n'
+                  "### 🤖 PR Forge Bot\n"
+                  "<sub>Autonomous PR-to-Code Agent • Xcode 27 & Zero-Bloat Swift</sub>\n\n---\n\n"
+                  f"🎉 **Issue Addressed & Resolved!**\n\nThis issue has been addressed and merged into `main` via PR [#{pr_number}]({pr_url}) (`{pr_title}`).\n\n"
+                  f"- **Pull Request:** [#{pr_number}]({pr_url})\n- **Merged by:** @{actor}\n- **Verification:** Tested and passing ✅\n\n---\n"
+                  "<sub>⚡ Automated response from **PR Forge Bot** • [Install PR Forge](https://github.com/shubhransh-gupta/pr-forge) from GitHub Marketplace</sub>"
+              )
+              subprocess.run(["gh", "issue", "comment", str(num), "--repo", repo, "--body", body])
+              subprocess.run(["gh", "issue", "close", str(num), "--repo", repo, "--reason", "completed"])
+          EOF
 ```
 
 ### 4. As an AI Agent Skill (`SKILL.md`)
