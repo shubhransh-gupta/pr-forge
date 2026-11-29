@@ -245,5 +245,13 @@ PR Forge has built and shipped real production features in [Spreading Aroma](htt
 
 ---
 
+## 🌟 Support Open Source & Community Recognition
+
+If **PR Forge** has saved you hours of boilerplate coding, automated your CI/CD, or helped your team ship features faster:
+- ⭐ **Star this repository** to help other developers discover it.
+- 🚀 **[Nominate the author for the GitHub Stars Program](https://stars.github.com/nominate)** — it takes 60 seconds and directly supports the ongoing development of autonomous developer tooling.
+
+---
+
 ## License
 MIT © [Shubhransh Gupta](https://github.com/shubhransh-gupta). Contributions, issues, and ⭐ stars are always welcome!
