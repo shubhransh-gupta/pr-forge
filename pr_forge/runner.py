@@ -3,11 +3,13 @@ Build & test runner with Apple Swift/Xcode, Python, Node, Rust, and Go detection
 """
 
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
-from typing import Optional
+from typing import Dict, List, Optional
 
 
 @dataclass
@@ -18,8 +20,94 @@ class BuildTestResult:
     output_summary: str
 
 
+_VIRTUAL_MACRO_RE = re.compile(
+    r"^(?:[^:\n]*@__swiftmacro_[^:]*|<macro-expansion>|generated code):\d+:\d+:\s*(error|warning):\s*(.+)$"
+)
+_EXPANSION_NOTE_RE = re.compile(
+    r"^(.+?:\d+:\d+):\s*note:\s*(?:in expansion of macro|expanded from macro)\s+'([^']+)'"
+)
+_SPM_CONFLICT_MARKERS = (
+    "package resolution failed",
+    "dependencies could not be resolved",
+    "package.resolved",
+    "conflicts with",
+    "unresolvable",
+    "version requirements",
+)
+
+
+def _normalize_swift_macro_diagnostics(lines: List[str]) -> List[str]:
+    """Map virtual Swift macro-expansion errors (@__swiftmacro_...) back to source file:line."""
+    normalized: List[str] = []
+    total = len(lines)
+    for idx, line in enumerate(lines):
+        match = _VIRTUAL_MACRO_RE.match(line.strip())
+        if not match:
+            normalized.append(line)
+            continue
+
+        severity, message = match.group(1), match.group(2)
+        source_loc = None
+        macro_name = None
+        # Look ahead up to 8 lines for the compiler note pointing to the real source span.
+        for lookahead in range(idx + 1, min(total, idx + 9)):
+            note_match = _EXPANSION_NOTE_RE.match(lines[lookahead].strip())
+            if note_match and "@__swiftmacro_" not in note_match.group(1):
+                source_loc = note_match.group(1)
+                macro_name = note_match.group(2)
+                break
+
+        if source_loc:
+            normalized.append(
+                f"{source_loc}: {severity}: [via @{macro_name} macro expansion] {message}"
+            )
+        else:
+            normalized.append(line)
+    return normalized
+
+
+def _extract_package_resolved_pins(repo_dir: Path) -> Dict[str, str]:
+    """Read pinned dependency versions from Package.resolved (v1/v2/v3)."""
+    resolved_path = repo_dir / "Package.resolved"
+    if not resolved_path.is_file():
+        return {}
+    try:
+        data = json.loads(resolved_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+    pins_list = data.get("pins")
+    if pins_list is None and isinstance(data.get("object"), dict):
+        pins_list = data["object"].get("pins")
+    if not isinstance(pins_list, list):
+        return {}
+
+    pins: Dict[str, str] = {}
+    for entry in pins_list:
+        if not isinstance(entry, dict):
+            continue
+        identity = entry.get("identity") or entry.get("package") or ""
+        state = entry.get("state") or {}
+        version = state.get("version") or state.get("branch") or (state.get("revision") or "")[:8]
+        if identity and version:
+            pins[str(identity)] = str(version)
+    return pins
+
+
+def _append_package_resolved_context(repo_dir: Path, summary: str) -> str:
+    """Append Package.resolved pin context when SwiftPM dependency resolution fails."""
+    lower = summary.lower()
+    if not any(marker in lower for marker in _SPM_CONFLICT_MARKERS):
+        return summary
+    pins = _extract_package_resolved_pins(repo_dir)
+    if not pins:
+        return summary
+    pin_items = [f"{name}@{ver}" for name, ver in list(pins.items())[:15]]
+    return f"{summary}\n[Package.resolved pins: {', '.join(pin_items)}]"
+
+
 def _compact_error_summary(combined_output: str, max_lines: int = 40) -> str:
-    """Drop giant compiler command lines and stale warnings so real errors stay in token budget."""
+    """Drop giant compiler command lines, normalize macro frames, and keep real errors in token budget."""
     if not combined_output:
         return "No output"
     kept = []
@@ -38,7 +126,8 @@ def _compact_error_summary(combined_output: str, max_lines: int = 40) -> str:
         if len(line) > 350 and ("-frontend" in line or "-I/" in line or "-F/" in line):
             continue
         kept.append(line)
-    return "\n".join((kept or combined_output.splitlines())[-max_lines:])
+    normalized = _normalize_swift_macro_diagnostics(kept or combined_output.splitlines())
+    return "\n".join(normalized[-max_lines:])
 
 
 class BuildTestRunner:
@@ -119,6 +208,8 @@ class BuildTestRunner:
             )
             combined = (res.stdout + "\n" + res.stderr).strip()
             tail = _compact_error_summary(combined, max_lines=40)
+            if res.returncode != 0:
+                tail = _append_package_resolved_context(self.repo_dir, tail)
             return BuildTestResult(
                 command=cmd_str,
                 passed=(res.returncode == 0),
