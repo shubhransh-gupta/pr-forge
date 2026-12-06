@@ -68,3 +68,33 @@ def test_append_package_resolved_context_on_spm_conflict(tmp_path: Path):
 
     unrelated_err = "AssertionError: expected 1 == 2"
     assert _append_package_resolved_context(tmp_path, unrelated_err) == unrelated_err
+
+
+def test_macro_multiline_expansion_and_xcode_package_resolved(tmp_path: Path):
+    # >10 lines of expanded macro body between error and note, plus no column on note
+    raw_log = "\n".join(
+        [
+            "<macro-expansion>:42: error: @Model requires stored properties",
+            *[f"    let _generatedLine{i} = {i}" for i in range(12)],
+            "Sources/Models/Item.swift:9: note: expanded from macro 'Model'",
+        ]
+    )
+    summary = _compact_error_summary(raw_log)
+    assert "Sources/Models/Item.swift:9: error: [via @Model macro expansion]" in summary
+
+    xc_resolved = (
+        tmp_path
+        / "MyApp.xcodeproj"
+        / "project.xcworkspace"
+        / "xcshareddata"
+        / "swiftpm"
+        / "Package.resolved"
+    )
+    xc_resolved.parent.mkdir(parents=True)
+    xc_resolved.write_text(
+        json.dumps({"pins": [{"identity": "alamofire", "state": {"version": "5.9.1"}}], "version": 2}),
+        encoding="utf-8",
+    )
+    err = "error: Package.resolved is out of date and conflicts with Package.swift"
+    annotated = _append_package_resolved_context(tmp_path, err)
+    assert "[Package.resolved pins: alamofire@5.9.1]" in annotated
