@@ -21,11 +21,12 @@ class BuildTestResult:
 
 
 _VIRTUAL_MACRO_RE = re.compile(
-    r"^(?:[^:\n]*@__swiftmacro_[^:]*|<macro-expansion>|generated code):\d+:\d+:\s*(error|warning):\s*(.+)$"
+    r"^(?:[^:\n]*@__swiftmacro_[^:]*|<macro-expansion>|generated code):\d+(?::\d+)?:\s*(error|warning):\s*(.+)$"
 )
 _EXPANSION_NOTE_RE = re.compile(
-    r"^(.+?:\d+:\d+):\s*note:\s*(?:in expansion of macro|expanded from macro)\s+'([^']+)'"
+    r"^(.+?:\d+(?::\d+)?):\s*note:\s*(?:in expansion of macro|expanded from macro)\s+'([^']+)'"
 )
+_OTHER_DIAG_RE = re.compile(r"^.+?:\d+(?::\d+)?:\s*(?:error|warning):")
 _SPM_CONFLICT_MARKERS = (
     "package resolution failed",
     "dependencies could not be resolved",
@@ -49,12 +50,15 @@ def _normalize_swift_macro_diagnostics(lines: List[str]) -> List[str]:
         severity, message = match.group(1), match.group(2)
         source_loc = None
         macro_name = None
-        # Look ahead up to 8 lines for the compiler note pointing to the real source span.
-        for lookahead in range(idx + 1, min(total, idx + 9)):
-            note_match = _EXPANSION_NOTE_RE.match(lines[lookahead].strip())
+        # Look ahead up to 25 lines for the compiler note pointing to the real source span.
+        for lookahead in range(idx + 1, min(total, idx + 26)):
+            candidate = lines[lookahead].strip()
+            note_match = _EXPANSION_NOTE_RE.match(candidate)
             if note_match and "@__swiftmacro_" not in note_match.group(1):
                 source_loc = note_match.group(1)
                 macro_name = note_match.group(2)
+                break
+            if _OTHER_DIAG_RE.match(candidate) and "@__swiftmacro_" not in candidate:
                 break
 
         if source_loc:
@@ -66,31 +70,40 @@ def _normalize_swift_macro_diagnostics(lines: List[str]) -> List[str]:
     return normalized
 
 
+def _find_package_resolved_files(repo_dir: Path) -> List[Path]:
+    """Locate Package.resolved in SPM root or Xcode workspace/project SwiftPM folders."""
+    candidates: List[Path] = [
+        repo_dir / "Package.resolved",
+        repo_dir / ".swiftpm" / "xcode" / "package.xcworkspace" / "xcshareddata" / "swiftpm" / "Package.resolved",
+    ]
+    candidates.extend(sorted(repo_dir.glob("*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")))
+    candidates.extend(sorted(repo_dir.glob("*.xcworkspace/xcshareddata/swiftpm/Package.resolved")))
+    return [p for p in candidates if p.is_file()]
+
+
 def _extract_package_resolved_pins(repo_dir: Path) -> Dict[str, str]:
     """Read pinned dependency versions from Package.resolved (v1/v2/v3)."""
-    resolved_path = repo_dir / "Package.resolved"
-    if not resolved_path.is_file():
-        return {}
-    try:
-        data = json.loads(resolved_path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-
-    pins_list = data.get("pins")
-    if pins_list is None and isinstance(data.get("object"), dict):
-        pins_list = data["object"].get("pins")
-    if not isinstance(pins_list, list):
-        return {}
-
     pins: Dict[str, str] = {}
-    for entry in pins_list:
-        if not isinstance(entry, dict):
+    for resolved_path in _find_package_resolved_files(repo_dir):
+        try:
+            data = json.loads(resolved_path.read_text(encoding="utf-8"))
+        except Exception:
             continue
-        identity = entry.get("identity") or entry.get("package") or ""
-        state = entry.get("state") or {}
-        version = state.get("version") or state.get("branch") or (state.get("revision") or "")[:8]
-        if identity and version:
-            pins[str(identity)] = str(version)
+
+        pins_list = data.get("pins")
+        if pins_list is None and isinstance(data.get("object"), dict):
+            pins_list = data["object"].get("pins")
+        if not isinstance(pins_list, list):
+            continue
+
+        for entry in pins_list:
+            if not isinstance(entry, dict):
+                continue
+            identity = entry.get("identity") or entry.get("package") or ""
+            state = entry.get("state") or {}
+            version = state.get("version") or state.get("branch") or (state.get("revision") or "")[:8]
+            if identity and version:
+                pins[str(identity)] = str(version)
     return pins
 
 
