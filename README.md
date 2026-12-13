@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/shubhransh-gupta/pr-forge/releases"><img src="https://img.shields.io/github/v/release/shubhransh-gupta/pr-forge?style=for-the-badge&color=38bdf8" alt="GitHub Release" /></a>
-  <a href="https://github.com/shubhransh-gupta/pr-forge"><img src="https://img.shields.io/badge/Marketplace-PR%20Forge%20%40v1-818cf8?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Marketplace" /></a>
+  <a href="https://github.com/shubhransh-gupta/pr-forge"><img src="https://img.shields.io/badge/Marketplace-PR%20Forge%20%40v2-818cf8?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Marketplace" /></a>
+  <a href="https://socket.dev/actions/package/shubhransh-gupta/pr-forge/overview/ee7c63fde3ad9d7dcdce12b152f9c7864ff5a1a2"><img src="https://img.shields.io/badge/Socket.dev-Indexed-14b8a6?style=for-the-badge&logo=socketdotdev&logoColor=white" alt="Socket.dev" /></a>
   <a href="https://pypi.org/project/pr-forge-ai/"><img src="https://img.shields.io/pypi/v/pr-forge-ai?style=for-the-badge&color=3775A9&logo=pypi&logoColor=white" alt="PyPI" /></a>
   <a href="https://github.com/shubhransh-gupta/homebrew-tap"><img src="https://img.shields.io/badge/Homebrew-shubhransh--gupta%2Ftap-FBB040?style=for-the-badge&logo=homebrew&logoColor=black" alt="Homebrew" /></a>
   <a href="https://developer.apple.com"><img src="https://img.shields.io/badge/Xcode%2027-SwiftUI%20%2B%20UIKit-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Xcode 27" /></a>
@@ -92,7 +93,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run PR Forge Bot
-        uses: shubhransh-gupta/pr-forge@v1
+        uses: shubhransh-gupta/pr-forge@v2
         with:
           api-key: ${{ secrets.GEMINI_API_KEY || secrets.ANTHROPIC_API_KEY || secrets.OPENAI_API_KEY || secrets.DEEPSEEK_API_KEY }}
           figma-token: ${{ secrets.FIGMA_TOKEN }}
