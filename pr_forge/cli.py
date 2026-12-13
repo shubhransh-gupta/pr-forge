@@ -108,6 +108,11 @@ def _build_config(args: argparse.Namespace, repo_path: Path) -> ForgeConfig:
         post_pr_comment=args.post_comment,
         enforce_concise_swift=not args.no_concise_swift,
         verify_only=args.verify_only,
+        enable_smokecode_gate=not args.no_smokecode_gate,
+        respond_to_reviews=not args.no_review_reply,
+        swarm_mode=args.swarm,
+        auto_merge=args.auto_merge,
+        visual_cmd=args.visual_cmd,
     )
 
 
@@ -156,6 +161,11 @@ def _add_common_agent_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--post-comment", action="store_true", help="Post summary comment back to GitHub PR")
     parser.add_argument("--no-concise-swift", action="store_true", help="Disable automatic Zero-Bloat Swift rule injection")
     parser.add_argument("--verify-only", action="store_true", help="Parse PR, load skills, run build/tests, and post PR Forge Bot report without calling an LLM")
+    parser.add_argument("--no-smokecode-gate", action="store_true", help="Disable SmokeCode/secret pre-PR quality gate")
+    parser.add_argument("--no-review-reply", action="store_true", help="Disable automatic inline PR review-comment replies")
+    parser.add_argument("--swarm", action="store_true", help="Enable parallel git worktree decomposition for multi-item Epics")
+    parser.add_argument("--auto-merge", action="store_true", help="Enable GitHub auto-merge when Readiness Score meets threshold")
+    parser.add_argument("--visual-cmd", default=None, help="Optional shell command to capture UI screenshots into .pr-forge/screenshots/")
 
 
 def main() -> None:

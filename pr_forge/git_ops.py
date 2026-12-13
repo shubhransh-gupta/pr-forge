@@ -187,3 +187,29 @@ def post_pr_comment(
         timeout=20,
     )
     return res.returncode == 0
+
+
+def enable_pr_auto_merge(
+    repo_slug: str,
+    pr_number: int,
+    github_token: Optional[str] = None,
+    merge_method: str = "squash",
+) -> bool:
+    """Enable GitHub auto-merge on a PR when Readiness Score & checks pass."""
+    token = github_token or os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    env = os.environ.copy()
+    if token:
+        env["GH_TOKEN"] = token
+        env["GITHUB_TOKEN"] = token
+    flag = "--squash" if merge_method == "squash" else "--merge"
+    try:
+        res = subprocess.run(
+            ["gh", "pr", "merge", str(pr_number), "--repo", repo_slug, "--auto", flag],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env=env,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
