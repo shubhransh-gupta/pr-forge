@@ -18,11 +18,25 @@ from .context_optimizer import (
     read_targeted_files,
 )
 from .figma import resolve_figma_context
-from .git_ops import GitRepo, format_pr_bot_comment, post_pr_comment
+from .git_ops import GitRepo, enable_pr_auto_merge, format_pr_bot_comment, post_pr_comment
 from .llm import UnifiedLLM
 from .pr_parser import PRContext, parse_pr_markdown
+from .quality_gate import (
+    ReadinessReport,
+    SmokeCodeGateResult,
+    compute_readiness_score,
+    run_smokecode_gate,
+    scan_files_for_secrets,
+)
+from .review_responder import (
+    ReviewCommentThread,
+    fetch_pr_review_comments,
+    format_review_context_prompt,
+    reply_to_review_comment,
+)
 from .runner import BuildTestRunner
 from .skill_loader import load_progressive_skills
+from .visual_proof import VisualProofResult, capture_visual_proof
 
 
 @dataclass
@@ -206,6 +220,9 @@ class PRForgeAgent:
         build_passed: bool,
         skills_loaded: List[str],
         skills_saved: int,
+        gate_result: Optional[SmokeCodeGateResult] = None,
+        visual_result: Optional[VisualProofResult] = None,
+        readiness: Optional[ReadinessReport] = None,
     ) -> str:
         done_n, total_n = pr_ctx.completion_ratio()
         status_badge = "Complete & Verified" if (build_passed and pr_ctx.all_requirements_complete()) else "Needs Attention"
@@ -214,6 +231,19 @@ class PRForgeAgent:
             for r in pr_ctx.requirements
         )
         files_md = ", ".join(f"`{f}`" for f in sorted(ledger.touched_files)) or "None"
+        extra_sections: List[str] = []
+        if gate_result and gate_result.ran:
+            gate_status = "✅ PASS" if gate_result.passed else "❌ FAIL"
+            extra_sections.append(
+                f"### SmokeCode & Security Gate ({gate_result.tool_used}): {gate_status}\n"
+                f"- {gate_result.summary}"
+            )
+        if visual_result and visual_result.has_ui_changes:
+            extra_sections.append(visual_result.to_markdown())
+        if readiness:
+            extra_sections.append(readiness.to_markdown())
+
+        extra_md = ("\n\n" + "\n\n".join(extra_sections)) if extra_sections else ""
         return format_pr_bot_comment(
             f"#### Status: {status_badge}\n\n"
             f"- **Iterations**: {ledger.iteration}/{self.config.max_iterations}\n"
@@ -225,6 +255,7 @@ class PRForgeAgent:
             f"(prompt={self.llm.usage.prompt_tokens}, completion={self.llm.usage.completion_tokens}, "
             f"~{skills_saved} skill tokens saved via progressive loading)\n\n"
             f"#### PRD Checklist\n{req_md}"
+            f"{extra_md}"
         )
 
     def run(
@@ -262,6 +293,22 @@ class PRForgeAgent:
         build_cmd = self.runner.detect_command()
         ledger = IterationLedger()
         build_passed = False
+
+        review_threads: List[ReviewCommentThread] = []
+        if (
+            not self.config.verify_only
+            and self.config.respond_to_reviews
+            and pr_context.pr_number
+            and pr_context.repo_slug
+        ):
+            review_threads = fetch_pr_review_comments(
+                pr_context.repo_slug,
+                pr_context.pr_number,
+                self.config.github_token,
+            )
+            if review_threads:
+                log(f"Loaded {len(review_threads)} pending inline PR review comment(s).")
+        review_prompt_block = format_review_context_prompt(self.repo_dir, review_threads)
 
         if self.config.verify_only:
             log(f"Verify-only mode: running `{build_cmd}` and auditing PR metadata...")
@@ -308,12 +355,13 @@ class PRForgeAgent:
                     and pr_context.requirements[0].text.lower().startswith(("closes #", "fixes #"))
                 )
                 if all_done or audit_complete or is_simple_ref:
-                    log("Branch already compiles, passes all tests, and satisfies requirements. Skipping redundant edits.")
-                    for req in pr_context.requirements:
-                        req.done = True
-                    build_passed = True
-                    ledger.last_build_status = "PASS"
-                    already_clean = True
+                    if not review_threads:
+                        log("Branch already compiles, passes all tests, and satisfies requirements. Skipping redundant edits.")
+                        for req in pr_context.requirements:
+                            req.done = True
+                        build_passed = True
+                        ledger.last_build_status = "PASS"
+                        already_clean = True
 
             while not already_clean and ledger.iteration < self.config.max_iterations:
                 ledger.iteration += 1
@@ -336,6 +384,7 @@ class PRForgeAgent:
                     f"Template / Architecture:\n{pr_context.template or '(none)'}\n\n"
                     f"PRD:\n{pr_context.prd}\n\n"
                     f"Figma Spec:\n{figma_summary or '(none)'}\n\n"
+                    f"{review_prompt_block + chr(10) + chr(10) if review_prompt_block else ''}"
                     f"Rolling State:\n{ledger.render(pr_context.requirements)}\n\n"
                     f"Repository Symbol Map:\n{symbol_map}\n\n"
                     f"Targeted File Contents:\n{json.dumps(file_contents, indent=2)}"
@@ -399,6 +448,40 @@ class PRForgeAgent:
                     break
 
             success = build_passed and pr_context.all_requirements_complete()
+
+        touched_list = sorted(ledger.touched_files)
+        secret_hits = scan_files_for_secrets(self.repo_dir, touched_list)
+        gate_result: Optional[SmokeCodeGateResult] = None
+        if self.config.enable_smokecode_gate and not self.config.verify_only:
+            gate_result = run_smokecode_gate(
+                repo_dir=self.repo_dir,
+                base_branch="main",
+                provider=self.config.provider,
+                api_key=self.config.api_key,
+                auto_fix=True,
+                touched_files=touched_list,
+            )
+            log(f"SmokeCode/Security gate ({gate_result.tool_used}): {'PASS' if gate_result.passed else 'FAIL'}")
+            if not gate_result.passed:
+                success = False
+
+        visual_result = capture_visual_proof(
+            repo_dir=self.repo_dir,
+            touched_files=touched_list,
+            figma_summary=figma_summary,
+            visual_cmd=self.config.visual_cmd,
+        )
+
+        done_n, total_n = pr_context.completion_ratio()
+        readiness = compute_readiness_score(
+            build_passed=build_passed,
+            requirements_done=done_n,
+            requirements_total=total_n,
+            smokecode_passed=gate_result.passed if gate_result else True,
+            secret_scan_clean=len(secret_hits) == 0,
+            auto_merge_threshold=self.config.readiness_threshold,
+        )
+
         report = self._build_report(
             pr_ctx=pr_context,
             ledger=ledger,
@@ -406,14 +489,41 @@ class PRForgeAgent:
             build_passed=build_passed,
             skills_loaded=loaded_skills.selected_names,
             skills_saved=loaded_skills.tokens_saved_estimate,
+            gate_result=gate_result,
+            visual_result=visual_result,
+            readiness=readiness,
         )
 
         if success and self.config.auto_commit and self.git.is_git_repo():
             self.git.stage_all_and_commit(f"feat(pr-forge): implement {pr_context.title or 'PR specification'}")
 
+        if success and review_threads and pr_context.pr_number and pr_context.repo_slug:
+            for th in review_threads:
+                if th.path in ledger.touched_files or not ledger.touched_files:
+                    reply_to_review_comment(
+                        pr_context.repo_slug,
+                        pr_context.pr_number,
+                        th.comment_id,
+                        f"Addressed by PR Forge in `{th.path}` and verified (`{build_cmd}` passed).",
+                        self.config.github_token,
+                    )
+
         target_comment_num = pr_context.pr_number or pr_context.issue_number
         if self.config.post_pr_comment and pr_context.repo_slug and target_comment_num:
             post_pr_comment(pr_context.repo_slug, target_comment_num, report, self.config.github_token)
+
+        auto_merged = False
+        if (
+            self.config.auto_merge
+            and readiness.auto_merge_eligible
+            and pr_context.pr_number
+            and pr_context.repo_slug
+        ):
+            auto_merged = enable_pr_auto_merge(
+                pr_context.repo_slug,
+                pr_context.pr_number,
+                self.config.github_token,
+            )
 
         step_summary = os.getenv("GITHUB_STEP_SUMMARY")
         if step_summary:
@@ -442,6 +552,14 @@ class PRForgeAgent:
             skill_tokens_saved=loaded_skills.tokens_saved_estimate,
             report_markdown=report,
             branch=branch_name,
+            extra={
+                "readiness_score": readiness.score,
+                "readiness_grade": readiness.grade,
+                "auto_merge_eligible": readiness.auto_merge_eligible,
+                "auto_merged": auto_merged,
+                "has_ui_changes": visual_result.has_ui_changes,
+                "review_threads_count": len(review_threads),
+            },
         )
 
     @classmethod

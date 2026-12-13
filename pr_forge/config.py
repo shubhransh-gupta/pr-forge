@@ -55,6 +55,12 @@ class ForgeConfig:
     token_budget: int = 24000
     enforce_concise_swift: bool = True
     verify_only: bool = False
+    enable_smokecode_gate: bool = True
+    respond_to_reviews: bool = True
+    swarm_mode: bool = False
+    auto_merge: bool = False
+    readiness_threshold: int = 85
+    visual_cmd: Optional[str] = None
 
     def __post_init__(self) -> None:
         if not self.figma_token:
