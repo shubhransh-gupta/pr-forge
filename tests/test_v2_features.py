@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 from pr_forge.agent import PRForgeAgent
+from pr_forge.blast_radius import analyze_blast_radius
 from pr_forge.config import ForgeConfig
 from pr_forge.pr_parser import RequirementItem, parse_pr_markdown
 from pr_forge.quality_gate import compute_readiness_score, run_smokecode_gate, scan_files_for_secrets
@@ -124,3 +125,15 @@ def test_agent_v2_readiness_and_visual_report(tmp_path):
     assert res.extra["has_ui_changes"] is True
     assert "Readiness Score" in res.report_markdown
     assert "Visual & UI Verification" in res.report_markdown
+
+
+def test_blast_radius_report(tmp_path):
+    (tmp_path / "auth.py").write_text("def verify(): return True\n", encoding="utf-8")
+    (tmp_path / "server.py").write_text("from auth import verify\n", encoding="utf-8")
+    (tmp_path / "cli.py").write_text("from auth import verify\n", encoding="utf-8")
+    (tmp_path / "worker.py").write_text("from auth import verify\n", encoding="utf-8")
+
+    report = analyze_blast_radius(tmp_path, ["auth.py"], ["auth.py", "server.py", "cli.py", "worker.py"])
+    assert report.risk_level == "MEDIUM"
+    assert len(report.impacted_files["auth.py"]) == 3
+    assert "Blast Radius" in report.to_markdown()
