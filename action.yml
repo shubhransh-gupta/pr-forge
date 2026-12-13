@@ -50,6 +50,26 @@ inputs:
     description: 'Run PR parsing, Xcode 27 skill detection, tests, and PR Forge Bot reporting without LLM edits'
     required: false
     default: 'false'
+  smokecode-gate:
+    description: 'Run SmokeCode & secret pre-PR quality gate before finalizing'
+    required: false
+    default: 'true'
+  respond-to-reviews:
+    description: 'Automatically address and reply to pending inline PR review comments'
+    required: false
+    default: 'true'
+  swarm:
+    description: 'Decompose multi-requirement Epics across parallel git worktrees'
+    required: false
+    default: 'false'
+  auto-merge:
+    description: 'Enable GitHub auto-merge when Readiness Score meets threshold'
+    required: false
+    default: 'false'
+  visual-cmd:
+    description: 'Optional shell command to capture UI screenshots into .pr-forge/screenshots/'
+    required: false
+    default: ''
 
 outputs:
   bot-comment-posted:
@@ -173,6 +193,21 @@ runs:
         fi
         if [ "${{ inputs.post-comment }}" = "true" ]; then
           ARGS+=(--post-comment)
+        fi
+        if [ "${{ inputs.smokecode-gate }}" = "false" ]; then
+          ARGS+=(--no-smokecode-gate)
+        fi
+        if [ "${{ inputs.respond-to-reviews }}" = "false" ]; then
+          ARGS+=(--no-review-reply)
+        fi
+        if [ "${{ inputs.swarm }}" = "true" ]; then
+          ARGS+=(--swarm)
+        fi
+        if [ "${{ inputs.auto-merge }}" = "true" ]; then
+          ARGS+=(--auto-merge)
+        fi
+        if [ -n "${{ inputs.visual-cmd }}" ]; then
+          ARGS+=(--visual-cmd "${{ inputs.visual-cmd }}")
         fi
 
         pr-forge "${ARGS[@]}"
