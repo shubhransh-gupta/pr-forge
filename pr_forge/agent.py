@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 from typing import Any, Callable, Dict, List, Optional
 
+from .blast_radius import BlastRadiusReport, analyze_blast_radius
 from .config import ForgeConfig
 from .context_optimizer import (
     IterationLedger,
@@ -36,6 +37,7 @@ from .review_responder import (
 )
 from .runner import BuildTestRunner
 from .skill_loader import load_progressive_skills
+from .swarm import WorktreeTask, WorktreeTaskResult, decompose_epic_requirements, run_parallel_worktrees
 from .visual_proof import VisualProofResult, capture_visual_proof
 
 
@@ -223,6 +225,7 @@ class PRForgeAgent:
         gate_result: Optional[SmokeCodeGateResult] = None,
         visual_result: Optional[VisualProofResult] = None,
         readiness: Optional[ReadinessReport] = None,
+        blast_radius: Optional[BlastRadiusReport] = None,
     ) -> str:
         done_n, total_n = pr_ctx.completion_ratio()
         status_badge = "Complete & Verified" if (build_passed and pr_ctx.all_requirements_complete()) else "Needs Attention"
@@ -240,6 +243,8 @@ class PRForgeAgent:
             )
         if visual_result and visual_result.has_ui_changes:
             extra_sections.append(visual_result.to_markdown())
+        if blast_radius and blast_radius.touched_files:
+            extra_sections.append(blast_radius.to_markdown())
         if readiness:
             extra_sections.append(readiness.to_markdown())
 
@@ -364,6 +369,63 @@ class PRForgeAgent:
                         already_clean = True
 
             while not already_clean and ledger.iteration < self.config.max_iterations:
+                if (
+                    self.config.swarm_mode
+                    and ledger.iteration == 0
+                    and self.git.is_git_repo()
+                    and len([r for r in pr_context.requirements if not r.done]) >= 2
+                ):
+                    swarm_reqs = decompose_epic_requirements(pr_context)
+                    log(f"Swarm mode: decomposing {len(swarm_reqs)} requirement(s) across parallel git worktrees...")
+
+                    def _swarm_worker(task: WorktreeTask) -> WorktreeTaskResult:
+                        sub_cfg = ForgeConfig(
+                            provider=self.config.provider,
+                            model=self.config.model,
+                            api_key=self.config.api_key,
+                            base_url=self.config.base_url,
+                            figma_token=self.config.figma_token,
+                            github_token=self.config.github_token,
+                            max_iterations=max(2, self.config.max_iterations // 2),
+                            test_command=self.config.test_command,
+                            timeout_per_run=self.config.timeout_per_run,
+                            target_repo_dir=task.worktree_dir,
+                            create_branch=False,
+                            auto_commit=True,
+                            post_pr_comment=False,
+                            enforce_concise_swift=self.config.enforce_concise_swift,
+                            enable_smokecode_gate=False,
+                            respond_to_reviews=False,
+                            swarm_mode=False,
+                        )
+                        sub_ctx = PRContext(
+                            title=f"{pr_context.title} [{task.requirement.id}]",
+                            prd=task.requirement.text,
+                            template=pr_context.template,
+                            requirements=[task.requirement],
+                            skills=pr_context.skills,
+                            figma_specs=pr_context.figma_specs,
+                        )
+                        sub_res = PRForgeAgent(config=sub_cfg).run(sub_ctx)
+                        return WorktreeTaskResult(
+                            task_id=task.task_id,
+                            branch_name=task.branch_name,
+                            success=sub_res.success,
+                            modified_files=sub_res.modified_files,
+                        )
+
+                    swarm_summary = run_parallel_worktrees(self.repo_dir, swarm_reqs, _swarm_worker)
+                    ledger.touched_files.update(swarm_summary.modified_files)
+                    log(
+                        f"Swarm merged {len(swarm_summary.merged_branches)}/{swarm_summary.tasks_total} worktree(s); "
+                        f"conflicts={len(swarm_summary.conflicts)}"
+                    )
+                    test_res = self.runner.run(build_cmd)
+                    build_passed = test_res.passed
+                    ledger.last_build_status = "PASS" if build_passed else f"FAIL (exit {test_res.exit_code})"
+                    if build_passed and not swarm_summary.conflicts and pr_context.all_requirements_complete():
+                        break
+
                 ledger.iteration += 1
                 log(f"Iteration {ledger.iteration}/{self.config.max_iterations}: implementing & verifying...")
 
@@ -472,6 +534,8 @@ class PRForgeAgent:
             visual_cmd=self.config.visual_cmd,
         )
 
+        blast_radius = analyze_blast_radius(self.repo_dir, touched_list, repo_files)
+
         done_n, total_n = pr_context.completion_ratio()
         readiness = compute_readiness_score(
             build_passed=build_passed,
@@ -492,6 +556,7 @@ class PRForgeAgent:
             gate_result=gate_result,
             visual_result=visual_result,
             readiness=readiness,
+            blast_radius=blast_radius,
         )
 
         if success and self.config.auto_commit and self.git.is_git_repo():
@@ -559,6 +624,7 @@ class PRForgeAgent:
                 "auto_merged": auto_merged,
                 "has_ui_changes": visual_result.has_ui_changes,
                 "review_threads_count": len(review_threads),
+                "blast_radius_risk": blast_radius.risk_level,
             },
         )
 
